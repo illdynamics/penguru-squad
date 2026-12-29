@@ -110,6 +110,19 @@ class WorkerProtocolTests(unittest.TestCase):
         self.assertIsNotNone(proc.poll())
         self.assertIsNone(rt._proc)
 
+    def test_load_rejects_late_nonzero_worker_exit(self):
+        rt = LlamaCppRuntime(runner=False)
+        stream = [
+            {"event": "loaded", "architecture": "llama"},
+            {"event": "done", "op": "load_test", "result": "pass", "architecture": "llama"},
+        ]
+        def run(job, budget):
+            rt._last_status = 7
+            yield from stream
+        with patch.object(rt, "_run_job", run), self.assertRaises(RuntimeError_):
+            rt.load({"architecture": "llama"}, "fixture", RuntimeProfile("llama.cpp", "GGUF"))
+        self.assertIsNone(rt._loaded)
+
     def test_protocol_validates_done_op_and_result(self):
         rt = LlamaCppRuntime(runner=False)
         stream = [

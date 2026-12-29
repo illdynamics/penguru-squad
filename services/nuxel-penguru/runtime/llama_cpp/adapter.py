@@ -50,6 +50,7 @@ class LlamaCppRuntime(InferenceRuntime):
         self._request_id = None
         self._cancelled = False
         self._last: Optional[Dict[str, Any]] = None
+        self._last_status: Optional[int] = None
 
     @staticmethod
     def _systemd_run() -> bool:
@@ -178,6 +179,7 @@ class LlamaCppRuntime(InferenceRuntime):
             self._proc = self._spawn(job, limit_bytes)
             self._generating = True
             self._cancelled = False
+            self._last_status = None
         try:
             for doc in self._events(self._proc):
                 if self._cancelled:
@@ -191,8 +193,10 @@ class LlamaCppRuntime(InferenceRuntime):
             with self._lock:
                 self._request_id = None
                 self._generating = False
-                if self._proc and self._proc.poll() is None:
-                    self._proc.terminate()
+                if self._proc:
+                    self._last_status = self._proc.poll()
+                    if self._last_status is None:
+                        self._proc.terminate()
                 self._proc = None
 
     def load(self, manifest: Dict[str, Any], package_dir: str,
@@ -222,7 +226,8 @@ class LlamaCppRuntime(InferenceRuntime):
                 or done.get("result") != "pass"
                 or done.get("op") != job["op"]
                 or done.get("architecture") != manifest.get("architecture")
-                or result.get("architecture") != manifest.get("architecture")):
+                or result.get("architecture") != manifest.get("architecture")
+                or (self._last_status not in (None, 0))):
             raise RuntimeError_("load_failed", "Missing or incompatible model load result")
         self._loaded = {"manifest": manifest, "package_dir": package_dir, "profile": profile,
                         "info": result, "load_ms": done.get("load_ms"), "at": time.time()}
@@ -275,7 +280,7 @@ class LlamaCppRuntime(InferenceRuntime):
         elif not terminal:
             yield {"event": "error", "code": "missing_terminal"}
         elif terminal.get("event") == "done":
-            status = self._proc.poll() if self._proc is not None else None
+            status = self._proc.poll() if self._proc is not None else self._last_status
             if status is None and self._proc is not None:
                 try:
                     status = self._proc.wait(timeout=0.5)
