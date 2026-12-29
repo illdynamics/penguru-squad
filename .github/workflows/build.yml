@@ -37,7 +37,8 @@ jobs:
                   raise SystemExit(f'{path} must read VERSION')
           if 'penguru-squad-${version}' not in Path('ios/build.sh').read_text():
               raise SystemExit('iOS package name must use VERSION')
-          if '$version' not in Path('packaging/linux.sh').read_text():
+          linux = Path('packaging/linux.sh').read_text()
+          if f'Version: {version}' not in linux or f'penguru-squad_{version}_amd64.deb' not in linux:
               raise SystemExit('Linux package metadata must use VERSION')
           PY
           python3 tests/recovery.py
