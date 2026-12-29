@@ -114,7 +114,7 @@ provisioning from these host evidence points.
   (commit `67687f2`) passed verify, Android API 35 emulator smoke test, Linux
   native portable inference, Nuxel ARM64 runtime, Windows, macOS Intel,
   macOS Apple Silicon and the independent nine-file integrity job. Later
-  commits retain the same workflow contract and have their own queued runs.
+  commits retain the same workflow contract; later checkpoint commits were pushed with hosted runs recorded in GitHub Actions, while the final tree also passed the local workflow fixture.
 - Local browser checks passed with Playwright Chromium (`tests/browser.py`,
   `tests/portable_browser.py`). Local endurance `PENGURU_CYCLES=1200` passed
   in 8.532 s with 32 concurrent submissions, 48 injected exceptions, 48
