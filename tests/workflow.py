@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()
-    env = dict(os.environ, GITHUB_REF='refs/tags/v'+version, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',
+    env = dict(os.environ, PATH='/sbin:/usr/sbin:' + os.environ.get('PATH',''), GITHUB_REF='refs/tags/v'+version, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',
                GITHUB_SERVER_URL='https://example.invalid', GITHUB_REPOSITORY='fixture', GITHUB_RUN_ID='1')
     def execute(script, expected):
         result = subprocess.run(['bash','-c',script],cwd=root,env=env,capture_output=True,timeout=10)
@@ -55,7 +55,24 @@ with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(packages / name.replace('${version}', version),'w') as archive:
             archive.writestr('fixture', b'test')
     execute(check, True)
+    # A release that already exists is preserved; publication still checks
+    # the exact downloaded checksums and eleven-asset surface.
+    fake_bin = root / 'bin'
+    fake_bin.mkdir()
+    (fake_bin / 'gh').write_text("""#!/usr/bin/env bash
+if [[ "$1" == "release" && "$2" == "view" ]]; then exit 0; fi
+if [[ "$1" == "api" && "$*" == *"git/ref/tags"* ]]; then echo fixture; exit 0; fi
+if [[ "$1" == "release" && "$2" == "download" ]]; then
+  cp packages/SHA256SUMS packages/BUILD.txt "$4/"
+  while IFS= read -r f; do cp "packages/$f" "$4/"; done < <(cut -c67- packages/SHA256SUMS)
+  exit 0
+fi
+exit 1
+""")
+    (fake_bin / 'gh').chmod(0o755)
+    env['PATH'] = str(fake_bin) + ':/sbin:/usr/sbin:' + env['PATH']
     execute(publish, True)
+    env['PATH'] = '/sbin:/usr/sbin:' + os.environ.get('PATH','')
     env.update(GITHUB_REF_NAME='v9.9.9')
     execute(publish, False)
     env.update(GITHUB_REF='refs/heads/main', GITHUB_REF_NAME='main')
