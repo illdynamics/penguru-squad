@@ -110,6 +110,23 @@ class WorkerProtocolTests(unittest.TestCase):
         self.assertIsNotNone(proc.poll())
         self.assertIsNone(rt._proc)
 
+    def test_generation_rejects_nonzero_worker_exit_after_done(self):
+        rt = LlamaCppRuntime(runner=False)
+        class Finished:
+            def poll(self):
+                return 7
+        rt._proc = Finished()
+        stream = [
+            {"event": "loaded", "architecture": "llama"},
+            {"event": "token", "text": "OK"},
+            {"event": "done", "generated_tokens": 1, "result": "ok"},
+        ]
+        with patch.object(rt, "_run_job", return_value=stream):
+            events = list(rt._generation_events({"options": {"max_tokens": 4}},
+                                                 {"architecture": "llama"}, 0))
+        self.assertEqual(events[-1]["event"], "error")
+        self.assertEqual(events[-1]["code"], "worker_exit")
+
     def test_load_rejects_late_nonzero_worker_exit(self):
         rt = LlamaCppRuntime(runner=False)
         stream = [
