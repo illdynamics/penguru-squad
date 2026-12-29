@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
           mkdir -p dist
-          git archive --prefix=penguru-squad/ -o "dist/penguru-squad-v${version}.zip" HEAD
+          git archive --prefix=penguru-squad/ -o "dist/penguru-squad-v${version}-source.zip" HEAD
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-source
