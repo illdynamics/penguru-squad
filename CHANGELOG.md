@@ -1,3 +1,12 @@
+# 0.2.7
+
+- Made the release pipeline version-independent: `VERSION` now drives the tag, artifact filenames and publication gate, with a dedicated Release Identity job and explicit tag or authorized-dispatch publication.
+- Promoted the iPhone ARM64 IPA to an independent **iPhone ARM64 IPA** CI job that certifies the IPA with `lipo`, `vtool`, `plutil`, `otool`, `nm` and `codesign` before upload.
+- Added a single authoritative release manifest (`tools/release-manifest.json`) with end-to-end artifact normalization, format/metadata verification, checksum generation and safe idempotent publication recovery.
+- Added genuine DMG staging for both Intel and Apple Silicon (Applications shortcut, license, UDZO, verify, read-only mount check, architecture, signature and self-check).
+- Fixed the v0.2.6 failure that dropped the iPhone IPA: the iOS builder writes `penguru-squad-${version}-iphone-arm64-unsigned.ipa`, while the workflow copied a non-versioned filename, so the IPA was never uploaded.
+- Synchronized version metadata to 0.2.7 (Android versionCode 10207).
+
 # 0.2.6
 
 - Split Linux x86_64 packaging into independent DEB and RPM jobs and artifacts.

@@ -5,32 +5,32 @@
 [![CI/CD](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml)
 ![Repo Views](https://komarev.com/ghpvc/?username=illdynamics-penguru-squad&label=Repo+Views&color=blue)
 
-# PenGuru Squad 0.2.6
+# PenGuru Squad 0.2.7
 
-**Developer build** · [Release notes](docs/RELEASE-v0.2.6.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.6.md) · [Execution ledger](docs/EXECUTION-v0.2.6.md)
+**Developer build** · [Release notes](docs/RELEASE-v0.2.7.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.7.md) · [Execution ledger](docs/EXECUTION-v0.2.7.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
 
 | Target | Output | Inference |
 | --- | --- | --- |
-| Android API 26+ | `penguru-squad-v0.2.6-android-arm64.apk` (arm64 build; debug-signed) | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
-| Nuxel on Fedora ARM64 | `penguru-squad-v0.2.6-nuxel-arm64.rpm` (aarch64) | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
-| Debian / Ubuntu x86_64 | `penguru-squad-v0.2.6-linux-x86_64.deb` (amd64) | Local rules, verified GGUF or external llama-server |
-| Fedora x86_64 | `penguru-squad-v0.2.6-linux-x86_64.rpm` (x86_64) | Local rules, verified GGUF or external llama-server |
+| Android API 26+ | `penguru-squad-v0.2.7-android-arm64.apk` (arm64 build; debug-signed) | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
+| Nuxel on Fedora ARM64 | `penguru-squad-v0.2.7-nuxel-arm64.rpm` (aarch64) | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
+| Debian / Ubuntu x86_64 | `penguru-squad-v0.2.7-linux-x86_64.deb` (amd64) | Local rules, verified GGUF or external llama-server |
+| Fedora x86_64 | `penguru-squad-v0.2.7-linux-x86_64.rpm` (x86_64) | Local rules, verified GGUF or external llama-server |
 | Windows x86_64 | Standalone EXE | Local rules, verified GGUF or external llama-server |
 | macOS Intel and Apple Silicon | Separate DMGs | Local rules, verified GGUF or external llama-server |
-| iPhone ARM64 | `penguru-squad-v0.2.6-iphone-arm64-unsigned.ipa` | Local rules, verified GGUF or Apple’s on-device model on supported systems |
+| iPhone ARM64 | `penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa` | Local rules, verified GGUF on iOS 16+, or Apple’s on-device model on supported systems |
 
-Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.6.txt).
+Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.7.txt).
 
 ## Build and release
 
-`VERSION` is the release source of truth (`0.2.5`). The Android manifest uses the matching version code (`10206`), while scripts and workflow artifact names derive their version from `VERSION`.
+`VERSION` is the release source of truth (`0.2.7`). The Android manifest uses the matching version code (`10207`), while scripts and workflow artifact names derive their version from `VERSION`.
 
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
-The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.6` requests the v0.2.6 tag. That job checks VERSION, creates a new tag without moving any existing tag and uses the exact verified artifacts from that run. The publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
+The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. `VERSION` is the only source of the release number: a dedicated Release Identity job derives the tag (`v` + `VERSION`) and the release authorization. All nine payloads are built by independent jobs (including a dedicated **iPhone ARM64 IPA** job) and certified in a separate read-only Release Integrity job that normalizes the CI artifacts through `tools/release-manifest.json` and writes `SHA256SUMS` and `BUILD.txt`. Publication runs only for the exact tag that matches `VERSION` on the built commit, or an explicitly authorized tag dispatch. Existing releases are verified rather than overwritten, and the published eleven assets are downloaded and re-verified. Ordinary branches and commits cannot publish.
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
 
@@ -60,7 +60,7 @@ bash android/penguru-squad/scripts/build-apk.sh
 python3 tests/android.py dist/android/penguru-squad-debug.apk
 ```
 
-Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10205 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
+Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10207 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
 
 On an ARM64 phone choose **On this phone** in Connection, then **Import verified GGUF**. Pick a [supported model](docs/RELEASE-v0.2.4.md#android-models) and wait for verification. Select SmolLM2 for both roles or import both larger files for separate ChatBird and CodeBird generation. Built-in rules remain the default. ASK and SYSTEM still use deterministic handling. The optional Nuxel connection is independent.
 
@@ -74,7 +74,7 @@ The ARM runner builds pinned llama.cpp and whisper.cpp, the C worker and a Fedor
 2. Install the aarch64 package on the phone and turn PenGuru off in Settings. Run the following on the phone as root when a bridge restart is acceptable.
 
 ```sh
-dnf install ./penguru-squad-v0.2.6-nuxel-arm64.rpm
+dnf install ./penguru-squad-v0.2.7-nuxel-arm64.rpm
 penguru-nuxel-apply
 ```
 
@@ -94,7 +94,7 @@ llama-server -m /path/to/chatbird.gguf --host 127.0.0.1 --port 8081
 llama-server -m /path/to/codebird.gguf --host 127.0.0.1 --port 8082
 ```
 
-The iPhone client bundles the portable UI inside WKWebView. On a Mac with Xcode and the iPhone SDK, run `bash ios/build.sh`. The IPA targets iOS 16+ and requires signing and provisioning before use. Apple system-model responses require the Foundation Models framework, a compatible Apple Intelligence device and an available system model. Both bird roles use the same Apple model. Built-in rules work independently. Desktop and iPhone support typed routing, foreground voice on compatible systems, local read-aloud and text export. They do not include the full Android microphone service, model manager or Nuxel system actions.
+The iPhone client bundles the portable UI inside WKWebView. On a Mac with Xcode and the iPhone SDK, run `bash ios/build.sh`; `tools/ipa.py` then certifies the IPA with `lipo`, `vtool`, `plutil`, `otool` and `codesign`. The IPA targets iOS 16+ (iPhone X and newer) and is an unsigned developer build: it requires Apple signing and provisioning before it can be installed on a device. It is not directly installable as published. Apple system-model responses require the Foundation Models framework, a compatible Apple Intelligence device and an available system model. Both bird roles use the same Apple model. Built-in rules work independently. Desktop and iPhone support typed routing, foreground voice on compatible systems, local read-aloud and text export. They do not include the full Android microphone service, model manager or Nuxel system actions.
 
 ## Source and licenses
 
