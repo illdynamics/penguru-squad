@@ -4,9 +4,19 @@ set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$image"
-rm -rf "$HOME/.android/avd/squad-ci.avd" "$HOME/.android/avd/squad-ci.ini"
+export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+rm -rf "$ANDROID_AVD_HOME/squad-ci.avd" "$ANDROID_AVD_HOME/squad-ci.ini"
 printf 'no\n' | avdmanager create avd --force --name squad-ci --package "$image" --device pixel_6
-avdmanager list avd | grep -F 'squad-ci'
+# Some command-line-tools releases ignore ANDROID_AVD_HOME and create the
+# machine in ~/.android/avd. Locate the authoritative ini emitted by avdmanager
+# instead of assuming where the tool wrote it.
+ini="$(find "$ANDROID_SDK_ROOT" "$HOME/.android" "$ANDROID_USER_HOME" -name 'squad-ci.ini' -print -quit 2>/dev/null)"
+test -n "$ini"
+export ANDROID_AVD_HOME="$(cd "$(dirname "$ini")" && pwd)"
+test -d "$ANDROID_AVD_HOME/squad-ci.avd"
+emulator -list-avds | grep -Fx squad-ci
 if [[ ! -w /dev/kvm ]]; then
   sudo apt-get install -y acl
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm

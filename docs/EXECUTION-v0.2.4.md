@@ -47,3 +47,46 @@ The final release request uses the exact message documented in the README.
 Gate order is main builds, integrity, immutable tag, tagged dispatch, rebuild,
 integrity, prerelease and download comparison. BUILD.txt records the exact
 published commit and run. A queued job is never counted as a pass.
+
+## R2 feature branch work
+
+- 2026-12-29: PR #1 was verified as already merged at `ecd962c`; its changes are
+  present in current main. Current main at mission start was `81abc58`
+  (PR #2 logo merge).
+- Created `feature/v0.2.4-r2` from `81abc58`; pushed incremental checkpoints.
+- `b1d31cf` switched README to `./penguru-squad-logo.png` and stabilized the
+  Android AVD setup.
+- `ee47b14`, `3ab9ada`, `6b0a4e7`, `c3bc778`, and `69333ed` hardened ordinary
+  production inference: required `result`/`op` and generation count markers,
+  classified timeout/protocol/cancel/abnormal-EOF endings, rejected nonzero
+  worker exits after `done` (generation and load-validation paths), and added
+  regression coverage for cancellation races and late process status.
+- Local regression after these changes: Python unit modules (`test_storage`,
+  `test_worker_protocol` with 14 cases, downloader, registry, routing, beak),
+  `tests/controller.py`, `tests/parity.py`, Node UI/downloads/voice/portable
+  checks and `tests/check.sh --bounded` all exited 0. `tests/workflow.py` was
+  blocked on macOS by Bash 3 lacking `mapfile`; the workflow release script remains
+  covered by Linux CI.
+- Real inference evidence (independent Alpine aarch64 VM): pinned llama.cpp
+  `de32b268`, compiled worker, verified SmolLM2 135M Q4_K_M SHA-256
+  `2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`.
+  `tests/gguf.py model 60` completed 60 requests (40 nonempty 12-token replies,
+  20 first-token cancellations) in 8.122 s with no retained worker PID; a
+  24-request repeat completed in 3.161 s. This VM test is host-Linux inference,
+  not an Android phone/emulator qualification.
+- Sustained host endurance: `PENGURU_CYCLES=10000` on Alpine aarch64 VM
+  completed 10,000 ASK/server cycles with 32 concurrent submissions, 400 injected
+  exceptions, 400 cancellations in 33.522 s; descriptors 5 -> 5, threads 1 -> 1,
+  pending 0, peak RSS 33,068 -> 38,184 KiB, state grew 16,384 -> 3,420,160 bytes.
+- Android emulator job investigations: the API 35 x86_64 image boots on hosted
+  runners only when its AVD is created in the authoritative `ANDROID_USER_HOME`.
+  `tests/emulator.sh` now discovers the `.ini` path emitted by `avdmanager`, exports
+  its parent as `ANDROID_AVD_HOME`, and verifies `emulator -list-avds` before
+  boot. Hosted Android/model-device execution remains an external gate; the local
+  ARM64 VM cannot run x86 Android system images without KVM/emulation.
+
+Next executable actions: merge `feature/v0.2.4-r2` into main, wait for a clean
+main matrix and independent integrity job, then create `v0.2.4` and publish the
+nine-payload prerelease through the existing tag-only workflow. Do not claim
+Android physical-device inference, Nuxel physical audio/battery, or iOS
+provisioning from these host evidence points.

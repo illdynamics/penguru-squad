@@ -50,6 +50,7 @@ class LlamaCppRuntime(InferenceRuntime):
         self._request_id = None
         self._cancelled = False
         self._last: Optional[Dict[str, Any]] = None
+        self._last_status: Optional[int] = None
 
     @staticmethod
     def _systemd_run() -> bool:
@@ -140,10 +141,12 @@ class LlamaCppRuntime(InferenceRuntime):
                 yield {"event": "error", "code": "worker_timeout", "detail": "180 second worker deadline exceeded"}
         finally:
             watchdog.cancel()
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait(timeout=5)
-            proc.stdout.close()
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=5)
+            finally:
+                proc.stdout.close()
 
 
     def _read_events(self, proc: subprocess.Popen) -> Iterator[Dict[str, Any]]:
@@ -176,17 +179,24 @@ class LlamaCppRuntime(InferenceRuntime):
             self._proc = self._spawn(job, limit_bytes)
             self._generating = True
             self._cancelled = False
+            self._last_status = None
         try:
             for doc in self._events(self._proc):
-                if self._cancelled and doc.get("event") == "token":
-                    continue
+                if self._cancelled:
+                    if doc.get("event") == "token":
+                        continue
+                    if doc.get("event") in ("error", "oom"):
+                        yield {"event": "cancelled"}
+                        return
                 yield doc
         finally:
             with self._lock:
                 self._request_id = None
                 self._generating = False
-                if self._proc and self._proc.poll() is None:
-                    self._proc.terminate()
+                if self._proc:
+                    self._last_status = self._proc.poll()
+                    if self._last_status is None:
+                        self._proc.terminate()
                 self._proc = None
 
     def load(self, manifest: Dict[str, Any], package_dir: str,
@@ -212,7 +222,12 @@ class LlamaCppRuntime(InferenceRuntime):
             elif doc["event"] in ("error", "oom"):
                 raise RuntimeError_(doc.get("code") or "load_failed",
                                     doc.get("detail") or "")
-        if not result or not done or result.get("architecture") != manifest.get("architecture"):
+        if (not result or not done or not isinstance(done.get("result"), str)
+                or done.get("result") != "pass"
+                or done.get("op") != job["op"]
+                or done.get("architecture") != manifest.get("architecture")
+                or result.get("architecture") != manifest.get("architecture")
+                or (self._last_status not in (None, 0))):
             raise RuntimeError_("load_failed", "Missing or incompatible model load result")
         self._loaded = {"manifest": manifest, "package_dir": package_dir, "profile": profile,
                         "info": result, "load_ms": done.get("load_ms"), "at": time.time()}
@@ -221,7 +236,7 @@ class LlamaCppRuntime(InferenceRuntime):
                 "load_ms": int((time.monotonic() - start) * 1000)}
 
     def _generation_events(self, job, manifest, budget):
-        """Stream validated tokens but withhold success until the child exits."""
+        """Validate a streaming response; success requires an exited, zero-status worker."""
         loaded = terminal = None
         count = length = 0
         nonempty = unloaded = False
@@ -232,7 +247,8 @@ class LlamaCppRuntime(InferenceRuntime):
             return
         for doc in self._run_job(job, budget):
             kind = doc["event"]
-            if kind in ("error", "oom") and doc.get("code") in ("worker_exit", "worker_timeout"):
+            if kind in ("error", "oom") and doc.get("code") in (
+                    "worker_exit", "worker_timeout", "worker_protocol_error"):
                 terminal = doc
                 continue
             if terminal is not None:
@@ -263,12 +279,45 @@ class LlamaCppRuntime(InferenceRuntime):
             yield {"event": "cancelled"}
         elif not terminal:
             yield {"event": "error", "code": "missing_terminal"}
-        elif terminal["event"] == "done" and (
-                not loaded or not nonempty or type(terminal.get("generated_tokens")) is not int
-                or terminal["generated_tokens"] != count):
-            yield {"event": "error", "code": "invalid_generation"}
+        elif terminal.get("event") == "done":
+            status = self._proc.poll() if self._proc is not None else self._last_status
+            if status is None and self._proc is not None:
+                try:
+                    status = self._proc.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    yield {"event": "error", "code": "worker_no_exit"}
+                    return
+            if status not in (0, None):
+                yield {"event": "error", "code": "worker_exit",
+                       "detail": "Worker exited with status %d" % status}
+                return
+            if (not loaded or not nonempty
+                    or type(terminal.get("generated_tokens")) is not int
+                    or terminal["generated_tokens"] != count
+                    or terminal.get("result") != "ok"):
+                yield {"event": "error", "code": "invalid_generation"}
+                return
+            yield terminal
+        elif terminal["event"] == "error" and terminal.get("code") == "worker_protocol_error":
+            yield self._classified_worker_error(terminal)
         else:
             yield terminal
+
+    def _classified_worker_error(self, fallback: Dict[str, Any]) -> Dict[str, Any]:
+        """Classify an abnormal stream end without weakening the terminal contract."""
+        code = fallback.get("code", "worker_protocol_error")
+        detail = fallback.get("detail", "")
+        if self._cancelled:
+            return {"event": "cancelled"}
+        if self._proc is not None:
+            status = self._proc.poll()
+            if status is not None and status != 0:
+                return {"event": "error", "code": "worker_exit",
+                        "detail": "Worker exited with status %d" % status}
+            if status is None:
+                return {"event": "error", "code": "worker_closed",
+                        "detail": "Worker closed its event stream without a terminal event"}
+        return {"event": "error", "code": code, "detail": detail}
 
     def generate(self, prompt: str, options: GenerationOptions,
                  memory_budget_bytes: int = 0) -> Iterator[InferenceEvent]:
