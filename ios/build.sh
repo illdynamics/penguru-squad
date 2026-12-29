@@ -16,14 +16,15 @@ from pathlib import Path
 p=Path(sys.argv[1])
 version=sys.argv[2]
 info=dict(CFBundleIdentifier='org.nuxel.penguru', CFBundleName='PenGuru',CFBundleDisplayName='PenGuru Squad',
-                  CFBundlePackageType='APPL',CFBundleExecutable='PenGuru',CFBundleVersion='3',
-          CFBundleShortVersionString="0.2.2",CFBundleInfoDictionaryVersion='6.0',
+                  CFBundlePackageType='APPL',CFBundleExecutable='PenGuru',CFBundleVersion=version,
+          CFBundleShortVersionString=version,CFBundleInfoDictionaryVersion='6.0',
           CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',
           UIDeviceFamily=[1],UILaunchScreen={},UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'])
 (p/'Info.plist').write_bytes(plistlib.dumps(info))
 PY
 plutil -lint "$app/Info.plist"
+test -x "$app/PenGuru" && test -s "$app/portable.html" || exit 1
 lipo "$app/PenGuru" -verify_arch arm64
 if codesign -dv "$app/PenGuru" 2>/dev/null; then codesign --remove-signature "$app/PenGuru"; fi
 out="$PWD/dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa"

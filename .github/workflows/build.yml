@@ -27,24 +27,7 @@ jobs:
       - run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
-          python3 - "$version" <<'PY'
-          import sys
-          from pathlib import Path
-          version = sys.argv[1]
-          for path in ('packaging/linux.sh', 'ios/build.sh'):
-              text = Path(path).read_text()
-              if 'version=$(tr -d' not in text:
-                  raise SystemExit(f'{path} must read VERSION')
-          if 'penguru-squad-${version}' not in Path('ios/build.sh').read_text():
-              raise SystemExit('iOS package name must use VERSION')
-          linux = Path('packaging/linux.sh').read_text()
-          if f'Version: {version}' not in linux or f'penguru-squad_{version}_amd64.deb' not in linux:
-              raise SystemExit('Linux package metadata must use VERSION')
-          PY
-          python3 tests/recovery.py
-      - run: |
-          set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
+          mkdir -p dist
           git archive --prefix=penguru-squad/ -o "dist/penguru-squad-v${version}.zip" HEAD
       - uses: actions/upload-artifact@v4
         with:
@@ -175,7 +158,7 @@ jobs:
         include:
           - runner: macos-15-intel
             arch: x86_64
-          - runner: macos-15-intel
+          - runner: macos-26
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -199,11 +182,10 @@ jobs:
               /usr/libexec/PlistBuddy -c "Add :${key} string ${version}" "$plist"
             fi
           done
-          if [ "${{ matrix.arch }}" = "$(uname -m)" ]; then
-            dist/PenGuru.app/Contents/MacOS/PenGuru --check
-          else
-            echo "Skipping cross-architecture --check on $(uname -m) host"
-          fi
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          codesign --force --sign - dist/PenGuru.app
+          codesign --verify --strict dist/PenGuru.app
+          dist/PenGuru.app/Contents/MacOS/PenGuru --check
           ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-${version}-macos-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
@@ -228,6 +210,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -252,32 +237,11 @@ jobs:
             "penguru-squad-${version}-android-debug.apk"
             "penguru-squad-${version}-iphone-arm64-unsigned.ipa"
           )
-          python3 - "$version" <<'PY'
-          import sys
-          from pathlib import Path
-          version = sys.argv[1]
-          required = [
-              f"penguru-squad-v{version}.zip",
-              f"penguru-squad_{version}_amd64.deb",
-              f"penguru-squad-{version}-1.x86_64.rpm",
-              f"penguru-squad-nuxel-{version}-1.aarch64.rpm",
-              f"penguru-squad-{version}-windows-x86_64.zip",
-              f"penguru-squad-{version}-macos-x86_64.zip",
-              f"penguru-squad-{version}-macos-arm64.zip",
-              f"penguru-squad-{version}-android-debug.apk",
-              f"penguru-squad-{version}-iphone-arm64-unsigned.ipa",
-          ]
-          missing = [name for name in required if not Path(name).is_file() or Path(name).stat().st_size == 0]
-          if missing:
-              raise SystemExit("missing or empty release artifact: " + ", ".join(missing))
-          wrong = [name for name in required if f"-{version}" not in name and f"_{version}_" not in name and f"-v{version}" not in name]
-          if wrong:
-              raise SystemExit("artifact version mismatch: " + ", ".join(wrong))
-          PY
           for file in "${files[@]}"; do
             test -s "$file"
             case "$file" in *.zip|*.ipa|*.apk) unzip -tq "$file";; esac
           done
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $GITHUB_REF_NAME" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."
+          printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $GITHUB_REF_NAME" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."

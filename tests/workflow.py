@@ -10,3 +10,12 @@ for name,job in jobs.items():
             script=re.sub(r'\$\{\{[^}]*\}\}','test',step['run'])
             subprocess.run(['bash','-n'],input=script,text=True,check=True)
 print('Workflow YAML, dependencies and shell syntax PASS')
+mac = jobs['mac']
+assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
+    'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
+startup = next(s['run'] for s in mac['steps'] if '--check' in s.get('run',''))
+assert 'test "$(uname -m)" = "${{ matrix.arch }}"' in startup
+assert 'Skipping' not in startup
+assert jobs['release']['steps'][0]['uses'].startswith('actions/checkout@')
+archive = next(s['run'] for s in jobs['verify']['steps'] if 'git archive' in s.get('run',''))
+assert archive.index('mkdir -p dist') < archive.index('git archive')

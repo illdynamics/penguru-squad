@@ -53,17 +53,20 @@ if [[ $kind == deb ]]; then
   mkdir -p "$root/DEBIAN"
   cat > "$root/DEBIAN/control" <<CONTROL
 Package: penguru-squad
-Version: 0.2.2
+Version: ${version}
 Architecture: amd64
 Maintainer: PenGuru Squad <penguru@localhost.invalid>
 Depends: python3 (>= 3.10), xdg-utils
 Description: PenGuru Squad local desktop assistant
  Built-in offline replies and optional local llama-server generation.
 CONTROL
-  out=dist/penguru-squad_0.2.2_amd64.deb
+  out=dist/penguru-squad_${version}_amd64.deb
   dpkg-deb --root-owner-group --build "$root" "$out"
+  test "$(dpkg-deb -f "$out" Version)" = "$version"
+  test "$(dpkg-deb -f "$out" Architecture)" = amd64
   dpkg-deb --info "$out"
   dpkg-deb --extract "$out" "$work/check"
+  test -x "$work/check/usr/bin/penguru-squad"
   python3 -I "$work/check/usr/share/penguru-squad/desktop.py" --check
   exit
 fi
@@ -73,7 +76,7 @@ cat > "$work/package.spec" <<SPEC
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 Name: $name
-Version: 0.2.2
+Version: ${version}
 Release: 1
 Summary: PenGuru Squad local assistant ($kind)
 License: MIT
@@ -99,7 +102,7 @@ pkg=$(find "$work/RPMS" -name '*.rpm' -print -quit)
 rpm -qpl "$pkg"
 rpm -K --nosignature "$pkg"
 cp "$pkg" dist/
-test "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$pkg")" = "$name-$(cat VERSION)-1.$arch"
+test "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$pkg")" = "$name-$version-1.$arch"
 mkdir "$work/extracted"
 (cd "$work/extracted" && rpm2cpio "$pkg" | cpio -idm --quiet)
 if [[ $kind == rpm ]]; then
