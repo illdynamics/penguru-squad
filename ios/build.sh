@@ -9,6 +9,7 @@ trap 'rm -rf "$work"' EXIT
 app="$work/Payload/PenGuru.app"
 mkdir -p "$app"
 cp dist/native/llama-LICENSE "$app/"
+cp dist/models.json "$app/"
 cp dist/portable.html "$app/"
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -sdk "$sdk" -target arm64-apple-ios16.0 -module-name PenGuru ios/PenGuru.swift ios/Voice.swift ios/Models.swift -import-objc-header portable/native/engine.h dist/native/libpenguru.a -lc++ -o "$app/PenGuru"

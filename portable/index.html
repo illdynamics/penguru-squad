@@ -21,7 +21,14 @@ form{position:sticky;bottom:0;background:#0b1524;padding:8px 0 16px}textarea{wid
 <details><summary>Model library · verified GGUF</summary>
 <p>Choose a model and import its exact file from the release guide. Files stay on this device. Choose the corresponding engine above after import.</p>
 <section><select id="slot" aria-label="Model to import"><option value="small">SmolLM2 · 105 MB</option><option>ChatBird</option><option>CodeBird</option></select>
-<input type="file" id="ggufFile" hidden><button id="import">Import GGUF</button></section>
+<input type="file" id="ggufFile" hidden><button id="import">Import GGUF</button>
+<button id="download">Download selected</button><button id="bulk">Download all three</button>
+<button id="cancelDownload" hidden>Cancel download</button></section>
+<dialog id="review" style="max-width:min(90vw,640px);background:#172a40;color:inherit;border:1px solid #78e1c5;border-radius:16px">
+<h2>Review model downloads</h2><p id="total"></p>
+<div id="terms" style="overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px"></div>
+<p><label><input id="agree" type="checkbox"> I reviewed and accept the licenses for these revisions.</label></p>
+<button id="confirm" disabled>Install</button><button onclick="this.parentNode.close()">Back</button></dialog>
 <small role="status" id="modelStatus"></small></details>
 <details open><summary>Beak · local voice</summary>
 <section><button id="listen" aria-pressed="false">Listen</button>
@@ -56,13 +63,13 @@ function message(name,value,mine=false){
 let pending=null;
 /*VOICE*/
 /*LIBRARY*/
-function stop(){disarm();
+function stop(){cancelBatch();disarm();
  if(pending?.ticket && !apple)fetch('cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:pending.ticket})}).catch(()=>{});
  playback=null;if(pending && apple)window.webkit.messageHandlers.cancel.postMessage('stop').catch(()=>{});pending?.abort();pending=null;el('send').disabled=false;window.speechSynthesis?.cancel();info()}
 el('stop').onclick=stop;
 el('clear').onclick=()=>{stop();el('history').replaceChildren();el('prompt').value=''};
 document.querySelector('form').onsubmit=async ev=>{
- ev.preventDefault();if(pending)return;
+ ev.preventDefault();if(pending||batch||importing)return;
  const input=el('prompt').value.trim();if(!input)return;
  if(capture)disarm();
  if(playback){playback=null;window.speechSynthesis?.cancel()}

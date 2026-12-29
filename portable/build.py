@@ -1,5 +1,7 @@
 """Bundle shared on-device rules and voice policies into both portable clients."""
 import base64
+import json
+from models import SOURCES
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -29,7 +31,15 @@ router = '\n'.join([
 icon = base64.b64encode((app/'icons/penguru-192.png').read_bytes()).decode()
 out = root/'dist'
 out.mkdir(exist_ok=True)
+catalog = {}
+for key, source in SOURCES.items():
+    notice = 'SmolLM2, Apache-2.0. Review the upstream model card before accepting.'
+    if key != 'small':
+        doc = root/'services/nuxel-penguru/manifests'/(key.lower()+'-gguf-q4km.json')
+        notice = json.loads(read(doc))['license']['notice']
+    catalog[key] = dict(source=source,notice=notice)
+(out/'models.json').write_text(json.dumps(SOURCES),encoding='utf-8')
 page = (read(here/'index.html').replace('ICON_DATA', icon)
         .replace('APP_VERSION', read(root/'VERSION').strip())
-        .replace('/*ROUTER*/', router).replace('/*LIBRARY*/', read(here/'library.js')).replace('/*VOICE*/', read(here/'voice.js')))
+        .replace('/*ROUTER*/', router).replace('/*LIBRARY*/', read(here/'library.js').replace('/*CATALOG*/',json.dumps(catalog).replace('<',r'\u003c'))).replace('/*VOICE*/', read(here/'voice.js')))
 (out/'portable.html').write_text(page, encoding='utf-8')

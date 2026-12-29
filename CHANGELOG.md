@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.7
+
+- Added revision-specific download consent, sequential model installation and cancellation on portable clients.
+- Require real Linux generation and reuse the native Apple Silicon runner for the iPhone SDK build.
+
 ## 0.2.6
 
 - Added verified local GGUF imports and an embedded CPU llama.cpp engine on desktop and iPhone.

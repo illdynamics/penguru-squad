@@ -20,7 +20,9 @@ for name,job in jobs.items():
 print('Workflow YAML, dependencies and shell syntax PASS')
 mac = jobs['mac']
 assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
-    'arm64': 'macos-15', 'x86_64': 'macos-15-intel'}
+    'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
+assert any('bash ios/build.sh' in step.get('run','') and step.get('if')=="matrix.arch == 'arm64'" for step in mac['steps'])
+assert any(step.get('with',{}).get('name')=='release-iphone' and step['with'].get('if-no-files-found')=='error' for step in mac['steps'])
 startup = next(s['run'] for s in mac['steps'] if '--check' in s.get('run',''))
 assert 'test "$(uname -m)" = "${{ matrix.arch }}"' in startup
 assert 'Skipping' not in startup
@@ -37,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / 'VERSION').write_text(version)
     (root/'docs').mkdir()
-    inventory = Path('docs/DEPENDENCIES-v0.2.6.txt')
+    inventory = Path('docs/DEPENDENCIES-v0.2.7.txt')
     (root/inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()

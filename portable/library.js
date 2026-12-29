@@ -29,3 +29,59 @@ picker.onchange = async () => {
   } catch (e) { el('modelStatus').textContent = String(e); }
   finally { importing = false; }
 };
+
+const downloads = /*CATALOG*/;
+let batch = null;
+const downloadStatus = el('modelStatus');
+function cancelBatch(){
+  if (!batch) return;
+  batch.controller.abort();
+  if (apple) window.webkit.messageHandlers.cancel.postMessage('stop').catch(()=>{});
+  else fetch('cancel',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ticket:batch.ticket})}).catch(()=>{});
+}
+el('cancelDownload').onclick = cancelBatch;
+window.addEventListener('pagehide',cancelBatch);
+function review(keys){
+  const total = keys.reduce((n,k)=>n+sizes[k],0);
+  el('terms').textContent = keys.map(k=>[k,downloads[k].source,downloads[k].notice].join('\n')).join('\n\n');
+  el('total').textContent = 'Download '+total.toLocaleString()+' bytes from Hugging Face? Mobile data charges may apply. Existing verified copies are replaced after verification.';
+  el('agree').checked = false;
+  el('confirm').disabled = true;
+  el('agree').onchange = () => {el('confirm').disabled = !el('agree').checked;};
+  el('confirm').onclick = () => {
+    if (!el('agree').checked || batch || importing || pending) return;
+    el('review').close();
+    transfer(keys);
+  };
+  el('review').showModal();
+}
+el('download').onclick = () => review([el('slot').value]);
+el('bulk').onclick = () => review(Object.keys(downloads));
+async function transfer(keys){
+  const ticket = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  const controller = new AbortController();
+  batch = {ticket, controller};
+  disarm();
+  el('cancelDownload').hidden = false;
+  for(const id of ['download','bulk','import','listen','send'])el(id).disabled=true;
+  try {
+    for(const [index,slot] of keys.entries()){
+      if(controller.signal.aborted)break;
+      downloadStatus.textContent = 'Downloading and verifying '+slot+' ('+(index+1)+'/'+keys.length+')…';
+      const params = {slot,revision:downloads[slot].source.split('/')[3],accepted:true,ticket};
+      if(apple)await window.webkit.messageHandlers.downloadModel.postMessage(params);
+      else {
+        const response = await fetch('download',{method:'POST',headers:{'Content-Type':'application/json'},
+          signal:controller.signal,body:JSON.stringify(params)});
+        if(!response.ok)throw Error('Could not verify '+slot+'. Check the network and available storage.');
+      }
+    }
+    downloadStatus.textContent = controller.signal.aborted ? 'Download cancelled.' : 'Verified and installed '+keys.join(', ')+'.';
+  }catch(e){downloadStatus.textContent = controller.signal.aborted?'Download cancelled.':String(e);}
+  finally{
+    batch=null;
+    el('cancelDownload').hidden=true;
+    for(const id of ['download','bulk','import','listen','send'])el(id).disabled=false;
+  }
+}

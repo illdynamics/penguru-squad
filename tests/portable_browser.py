@@ -24,6 +24,14 @@ with sync_playwright() as pw:
         window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
     """)
     page.goto(Path('dist/portable.html').resolve().as_uri())
+    page.get_by_text('Model library · verified GGUF').click()
+    page.click('#bulk')
+    expect(page.locator('#confirm')).to_be_disabled()
+    expect(page.locator('#terms')).to_contain_text('ChatBird')
+    expect(page.locator('#terms')).to_contain_text('CodeBird')
+    page.check('#agree')
+    expect(page.locator('#confirm')).to_be_enabled()
+    page.get_by_role('button',name='Back',exact=True).click()
     page.click('#listen')
     def utter(text):
         page.wait_for_function('!!window.mic')

@@ -32,7 +32,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(200,self.server.page,'text/html; charset=utf-8')
     def do_POST(self):
         upload = next((k for k in models.MODELS if self.allowed('import/'+k)),None)
-        if (not (self.allowed('generate') or self.allowed('cancel') or upload) or self.headers.get_all('Origin')!=['http://'+self.server.host]
+        if (not (self.allowed('generate') or self.allowed('cancel') or self.allowed('download') or upload) or self.headers.get_all('Origin')!=['http://'+self.server.host]
                 or self.headers.get_content_type()!=('application/octet-stream' if upload else 'application/json')):
             return self.send_error(403)
         try:
@@ -52,6 +52,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.allowed('cancel'):
                 if not isinstance(ticket,str) or not ticket: raise ValueError()
                 models.cancel(ticket)
+                return self.reply(200,b'{"ok":true}')
+            if self.allowed('download'):
+                models.download(data['slot'],data['revision'],data['accepted'],ticket)
                 return self.reply(200,b'{"ok":true}')
             bird=data['bird']
             port={'ChatBird':8081,'CodeBird':8082}[bird]

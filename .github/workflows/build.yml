@@ -98,6 +98,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y rpm rpm2cpio cpio
       - run: python3 portable/native/build.py
+      - run: python3 tests/portable_inference.py
       - run: bash packaging/linux.sh deb
       - run: bash packaging/linux.sh rpm
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
@@ -174,7 +175,7 @@ jobs:
         include:
           - runner: macos-15-intel
             arch: x86_64
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
@@ -209,19 +210,17 @@ jobs:
           name: release-mac-${{ matrix.arch }}
           path: dist/*.zip
           if-no-files-found: error
-  iphone:
-    runs-on: macos-15-intel
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
-      - run: bash ios/build.sh
+      - name: Cross-build the iPhone app with the Apple SDK on the native ARM runner
+        if: matrix.arch == 'arm64'
+        run: bash ios/build.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
+        if: matrix.arch == 'arm64'
         with:
           name: release-iphone
           path: dist/*.ipa
           if-no-files-found: error
   integrity:
-    needs: [verify, android, linux, nuxel, windows, mac, iphone]
+    needs: [verify, android, linux, nuxel, windows, mac]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
@@ -256,7 +255,7 @@ jobs:
           sha256sum -c SHA256SUMS
           printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
           printf 'version=%s\n' "$version" >> BUILD.txt
-          cat ../docs/DEPENDENCIES-v0.2.6.txt >> BUILD.txt
+          cat ../docs/DEPENDENCIES-v0.2.7.txt >> BUILD.txt
           cat SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
@@ -267,7 +266,7 @@ jobs:
           if-no-files-found: error
   tag:
     needs: integrity
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified v0.2.6'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified v0.2.7'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -277,7 +276,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.6
+          tag=v0.2.7
           api="repos/$GITHUB_REPOSITORY"
           version="$(gh api "$api/contents/VERSION?ref=$GITHUB_SHA" --jq .content | base64 -d)"
           test "v$version" = "$tag"

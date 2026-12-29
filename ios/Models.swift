@@ -80,7 +80,37 @@ final class LocalModels: NSObject, UIDocumentPickerDelegate {
             return "Verified"
         }
     }
-    func cancel() { work?.cancel(); pg_cancel() }
+    private var transfer: Task<Void,Never>?
+    func download(_ key:String, _ revision:String, _ reply:@escaping (Any?,String?) -> Void) {
+        guard completion == nil, catalog[key] != nil,
+              let file = Bundle.main.url(forResource:"models",withExtension:"json"),
+              let data = try? Data(contentsOf:file),
+              let sources = try? JSONDecoder().decode([String:String].self,from:data),
+              let source = sources[key], source.contains("/resolve/"+revision+"/"),
+              let url = URL(string:"https://huggingface.co/"+source)
+        else { reply(nil,"Busy or invalid revision"); return }
+        completion = reply
+        transfer = Task {
+            defer { self.transfer = nil; self.completion = nil; self.work = nil }
+            do {
+                let session = URLSession(configuration:.ephemeral)
+                defer { session.invalidateAndCancel() }
+                let (temp,response) = try await session.download(from:url)
+                defer { try? FileManager.default.removeItem(at:temp) }
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      response.url?.scheme == "https" else { throw ModelError("Download failed") }
+                try Task.checkCancellation()
+                let check = Task.detached(priority:.utility) { () throws -> String in
+                    _ = try weights(key,from:temp)
+                    return "Verified"
+                }
+                self.work = check
+                let result = try await check.value
+                reply(result,nil)
+            } catch { reply(nil,error.localizedDescription) }
+        }
+    }
+    func cancel() { transfer?.cancel(); work?.cancel(); pg_cancel() }
     private func run(_ action: @escaping @Sendable () throws -> String) {
         let job = Task.detached(priority:.userInitiated, operation:action)
         work = job

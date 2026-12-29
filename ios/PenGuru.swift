@@ -16,7 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "generate")
-        for name in ["microphone", "shareText", "cancel", "importModel"] {
+        for name in ["microphone", "shareText", "cancel", "importModel", "downloadModel"] {
             config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: name)
         }
         let browser = WKWebView(frame: .zero, configuration: config)
@@ -45,6 +45,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
             if message.body as? String == "stop" { mic.stop(); replyHandler(true, nil) }
             else if message.body as? String == "start" { mic.start(replyHandler) }
             else { replyHandler(nil, "Invalid microphone command") }
+            return
+        }
+        if message.name == "downloadModel", let fields = message.body as? [String:Any],
+           let slot = fields["slot"] as? String, let revision = fields["revision"] as? String,
+           let accepted = fields["accepted"] as? NSNumber, CFGetTypeID(accepted) == CFBooleanGetTypeID(), accepted.boolValue {
+            models.download(slot,revision,replyHandler)
             return
         }
         if message.name == "importModel", let key = message.body as? String,

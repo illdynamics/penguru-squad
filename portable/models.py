@@ -27,7 +27,7 @@ active = None
 def path(key):
     return ROOT/(MODELS[key][1]+'.gguf')
 
-def install(key, length, stream):
+def install(key, length, stream, cancelled=None):
     size, digest = MODELS[key]
     if length != size:
         raise ValueError('Wrong file size')
@@ -45,7 +45,7 @@ def install(key, length, stream):
                 remaining = size
                 while remaining:
                     chunk = stream.read(min(remaining, 1024**2))
-                    if not chunk or time.monotonic() > deadline:
+                    if not chunk or time.monotonic() > deadline or (cancelled and cancelled.is_set()):
                         raise ValueError('Interrupted import')
                     remaining -= len(chunk)
                     sha.update(chunk)
@@ -54,13 +54,16 @@ def install(key, length, stream):
                     raise ValueError('Checksum mismatch')
                 f.flush()
                 os.fsync(f.fileno())
+            if cancelled and cancelled.is_set(): raise ValueError("Cancelled")
             os.replace(temp, path(key))
     finally:
         lock.release()
 
 def cancel(ticket):
+    stop_transfer(ticket)
     request = active
     if request and request[0] == ticket:
+        request[2].set()
         request[1].pg_cancel()
 
 def generate(key, prompt, ticket):
@@ -78,10 +81,12 @@ def generate(key, prompt, ticket):
         lib.pg_generate.restype = ctypes.c_int
         lib.pg_cancel.argtypes = []
         lib.pg_cancel.restype = None
-        active = (ticket,lib)
+        cancelled = threading.Event()
+        active = (ticket,lib,cancelled)
         digest = hashlib.sha256()
         with file.open('rb') as f:
             while chunk := f.read(1024**2):
+                if cancelled.is_set(): raise ValueError("Cancelled")
                 digest.update(chunk)
         if digest.hexdigest() != MODELS[key][1]:
             raise ValueError('Model checksum mismatch')
@@ -92,6 +97,7 @@ def generate(key, prompt, ticket):
             n = lib.pg_generate(str(file).encode(),prompt.encode(),int(key=='ChatBird'),output,len(output))
         finally:
             timer.cancel()
+        if cancelled.is_set(): raise ValueError("Cancelled")
         if n == -5:
             raise ValueError('Shorten the prompt for the 2048-token context')
         if n <= 0 or n >= len(output):
@@ -100,3 +106,40 @@ def generate(key, prompt, ticket):
     finally:
         active = None
         lock.release()
+
+SOURCES = {
+    'small': 'bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_K_M.gguf',
+    'ChatBird': 'SicariusSicariiStuff/Impish_LLAMA_4B_Abliterated_GGUF/resolve/084c0f4eee820a4e2052de264d3bb60de14555b7/Impish_LLAMA_4B_Abliterated-Q4_K_M.gguf',
+    'CodeBird': 'empero-ai/Qwen3.8-4B-Distill-GGUF/resolve/391fc7d103e3942a408def3e4f51c2f85d464417/Qwen3.8-4B-Q4_K_M.gguf'
+}
+transfers = {}
+transfer_lock = threading.Lock()
+
+def stop_transfer(ticket):
+    with transfer_lock:
+        token = transfers.get(ticket)
+        if token:
+            token.set()
+
+def download(slot, revision, accepted, ticket):
+    import urllib.request
+    if slot not in SOURCES or accepted is not True or revision != SOURCES[slot].split('/')[3]:
+        raise ValueError('Confirm the exact model license and revision')
+    if not isinstance(ticket,str) or not 1 <= len(ticket) <= 100:
+        raise ValueError('Invalid request ID')
+    with transfer_lock:
+        if transfers:
+            raise ValueError('Download in progress')
+        token = transfers[ticket] = threading.Event()
+    class SecureRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not newurl.startswith('https://'):
+                raise ValueError('Insecure redirect')
+            return super().redirect_request(req,fp,code,msg,headers,newurl)
+    try:
+        opener = urllib.request.build_opener(SecureRedirect())
+        with opener.open('https://huggingface.co/'+SOURCES[slot],timeout=45) as stream:
+            install(slot, MODELS[slot][0], stream, token)
+    finally:
+        with transfer_lock:
+            transfers.pop(ticket,None)
