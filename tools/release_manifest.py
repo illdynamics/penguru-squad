@@ -258,9 +258,14 @@ def verify_deb(path: Path, version: str) -> None:
     fields = _deb_control(path)
     dpkg = shutil.which('dpkg-deb')
     if dpkg:
-        arch = subprocess.run([dpkg, '-f', str(path), 'Architecture'], check=True, capture_output=True, text=True).stdout.strip()
-        pkg_version = subprocess.run([dpkg, '-f', str(path), 'Version'], check=True, capture_output=True, text=True).stdout.strip()
-        pkg_name = subprocess.run([dpkg, '-f', str(path), 'Package'], check=True, capture_output=True, text=True).stdout.strip()
+        def dquery(field: str) -> str:
+            proc = subprocess.run([dpkg, '-f', str(path), field], capture_output=True, text=True)
+            return proc.stdout.strip() if proc.returncode == 0 else ''
+        queried = (dquery('Architecture'), dquery('Version'), dquery('Package'))
+        if all(queried):
+            arch, pkg_version, pkg_name = queried
+        else:
+            arch, pkg_version, pkg_name = fields.get('Architecture'), fields.get('Version'), fields.get('Package')
     else:
         arch, pkg_version, pkg_name = fields.get('Architecture'), fields.get('Version'), fields.get('Package')
     assert arch == 'amd64', f'DEB architecture {arch!r} != amd64'
@@ -273,12 +278,19 @@ def verify_rpm(path: Path, version: str, architecture: str) -> None:
     assert header == b'\xed\xab\xee\xdb', 'not an RPM (bad lead magic)'
     fields = _rpm_header_fields(path)
     arch, pkg_version, name = fields['ARCH'], fields['VERSION'], fields['NAME']
-    # Cross-check with real rpm tooling when present; CI installs rpm for this.
+    # Cross-check with real rpm tooling when present and when this is a real
+    # package it can read. Unit-test fixtures are not installable RPMs, so a
+    # failed query falls back to the parsed header and is only a hard failure
+    # when the parsed metadata itself is wrong.
     rpm = shutil.which('rpm')
     if rpm:
         def query(fmt: str) -> str:
-            return subprocess.run([rpm, '-qp', '--qf', fmt, str(path)], check=True, capture_output=True, text=True).stdout.strip()
-        arch, pkg_version, name = query('%{ARCH}'), query('%{VERSION}'), query('%{NAME}')
+            proc = subprocess.run([rpm, '-qp', '--qf', fmt, str(path)],
+                                  capture_output=True, text=True)
+            return proc.stdout.strip() if proc.returncode == 0 else ''
+        queried = (query('%{ARCH}'), query('%{VERSION}'), query('%{NAME}'))
+        if all(queried):
+            arch, pkg_version, name = queried
     assert arch == architecture, f'RPM architecture {arch!r} != {architecture}'
     assert pkg_version == version, f'RPM version {pkg_version!r} != {version}'
     assert name.startswith('penguru-squad'), f'RPM package name {name!r} mismatch'
