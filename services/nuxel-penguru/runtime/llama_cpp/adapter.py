@@ -231,7 +231,7 @@ class LlamaCppRuntime(InferenceRuntime):
                 "load_ms": int((time.monotonic() - start) * 1000)}
 
     def _generation_events(self, job, manifest, budget):
-        """Stream validated tokens but withhold success until the child exits."""
+        """Validate a streaming response; success requires an exited, zero-status worker."""
         loaded = terminal = None
         count = length = 0
         nonempty = unloaded = False
@@ -242,7 +242,8 @@ class LlamaCppRuntime(InferenceRuntime):
             return
         for doc in self._run_job(job, budget):
             kind = doc["event"]
-            if kind in ("error", "oom") and doc.get("code") in ("worker_exit", "worker_timeout"):
+            if kind in ("error", "oom") and doc.get("code") in (
+                    "worker_exit", "worker_timeout", "worker_protocol_error"):
                 terminal = doc
                 continue
             if terminal is not None:
@@ -273,11 +274,25 @@ class LlamaCppRuntime(InferenceRuntime):
             yield {"event": "cancelled"}
         elif not terminal:
             yield {"event": "error", "code": "missing_terminal"}
-        elif terminal["event"] == "done" and (
-                not loaded or not nonempty or type(terminal.get("generated_tokens")) is not int
-                or terminal["generated_tokens"] != count
-                or terminal.get("result") != "ok"):
-            yield {"event": "error", "code": "invalid_generation"}
+        elif terminal.get("event") == "done":
+            status = self._proc.poll() if self._proc is not None else None
+            if status is None and self._proc is not None:
+                try:
+                    status = self._proc.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    yield {"event": "error", "code": "worker_no_exit"}
+                    return
+            if status not in (0, None):
+                yield {"event": "error", "code": "worker_exit",
+                       "detail": "Worker exited with status %d" % status}
+                return
+            if (not loaded or not nonempty
+                    or type(terminal.get("generated_tokens")) is not int
+                    or terminal["generated_tokens"] != count
+                    or terminal.get("result") != "ok"):
+                yield {"event": "error", "code": "invalid_generation"}
+                return
+            yield terminal
         elif terminal["event"] == "error" and terminal.get("code") == "worker_protocol_error":
             yield self._classified_worker_error(terminal)
         else:
