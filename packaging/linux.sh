@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+version=$(tr -d '[:space:]' < VERSION)
 kind=${1:?deb, rpm or nuxel}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -12,6 +13,7 @@ requires='python3 >= 3.10, xdg-utils'
 case "$kind" in
   deb|rpm)
     python3 portable/build.py
+    mkdir -p "$root/usr/share/penguru-squad" "$root/usr/share/icons/hicolor/192x192/apps"
     install -Dm644 portable/desktop.py "$root/usr/share/penguru-squad/desktop.py"
     install -Dm644 dist/portable.html "$root/usr/share/penguru-squad/portable.html"
     install -Dm644 pwa/nuxel-apps/penguru/icons/penguru-192.png "$root/usr/share/icons/hicolor/192x192/apps/penguru-squad.png"
@@ -45,19 +47,20 @@ DESKTOP
     ;;
   *) exit 2;;
 esac
+mkdir -p "$root/usr/share/licenses/$name"
 install -Dm644 LICENSE "$root/usr/share/licenses/$name/LICENSE"
 if [[ $kind == deb ]]; then
   mkdir -p "$root/DEBIAN"
   cat > "$root/DEBIAN/control" <<CONTROL
 Package: penguru-squad
-Version: 0.2.1
+Version: 0.2.2
 Architecture: amd64
 Maintainer: PenGuru Squad <penguru@localhost.invalid>
 Depends: python3 (>= 3.10), xdg-utils
 Description: PenGuru Squad local desktop assistant
  Built-in offline replies and optional local llama-server generation.
 CONTROL
-  out=dist/penguru-squad_0.2.1_amd64.deb
+  out=dist/penguru-squad_0.2.2_amd64.deb
   dpkg-deb --root-owner-group --build "$root" "$out"
   dpkg-deb --info "$out"
   dpkg-deb --extract "$out" "$work/check"
@@ -70,7 +73,7 @@ cat > "$work/package.spec" <<SPEC
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 Name: $name
-Version: 0.2.1
+Version: 0.2.2
 Release: 1
 Summary: PenGuru Squad local assistant ($kind)
 License: MIT

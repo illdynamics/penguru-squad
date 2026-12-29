@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v0.2.1']
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,11 +24,31 @@ jobs:
       - run: python tests/workflow.py
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser.py
-      - run: git archive --prefix=penguru-squad/ -o penguru-squad-v0.2.1.zip HEAD
+      - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          python3 - "$version" <<'PY'
+          import sys
+          from pathlib import Path
+          version = sys.argv[1]
+          for path in ('packaging/linux.sh', 'ios/build.sh'):
+              text = Path(path).read_text()
+              if 'version=$(tr -d' not in text:
+                  raise SystemExit(f'{path} must read VERSION')
+          if 'penguru-squad-${version}' not in Path('ios/build.sh').read_text():
+              raise SystemExit('iOS package name must use VERSION')
+          if '$version' not in Path('packaging/linux.sh').read_text():
+              raise SystemExit('Linux package metadata must use VERSION')
+          PY
+          python3 tests/recovery.py
+      - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          git archive --prefix=penguru-squad/ -o "dist/penguru-squad-v${version}.zip" HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: release-source
-          path: penguru-squad-v0.2.1.zip
+          path: dist/penguru-squad-v*.zip
           if-no-files-found: error
   android:
     runs-on: ubuntu-24.04
@@ -41,14 +61,21 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - run: |
-          bash tests/java.sh
+      - run: bash tests/java.sh
       - run: bash android/penguru-squad/scripts/build-apk.sh
       - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
           python3 tests/android.py dist/android/penguru-squad-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging dist/android/penguru-squad-debug.apk > badging.txt
-          grep -F "package: name='org.nuxel.penguru' versionCode='10201' versionName='0.2.1'" badging.txt
-          cp dist/android/penguru-squad-debug.apk dist/penguru-squad-0.2.1-android-debug.apk
+          version_code=$(python3 - "$version" <<'PY'
+          import sys
+          a,b,c=map(int,sys.argv[1].split('.'))
+          print(10000+a*10000+b*100+c)
+          PY
+          )
+          grep -F "package: name='org.nuxel.penguru' versionCode='${version_code}' versionName='${version}'" badging.txt
+          cp dist/android/penguru-squad-debug.apk "dist/penguru-squad-${version}-android-debug.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
@@ -104,15 +131,21 @@ jobs:
           architecture: x64
       - run: python -m pip install "pyinstaller>=6.11,<7"
       - run: python -X utf8 portable/build.py
-      - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name PenGuru --add-data "dist/portable.html:." portable/desktop.py
+      - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name PenGuru --add-data "dist/portable.html;." portable/desktop.py
       - shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content VERSION -Raw).Trim()
           $bytes = [IO.File]::ReadAllBytes((Resolve-Path dist/PenGuru.exe).Path)
           $pe = [BitConverter]::ToInt32($bytes, 60)
           if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Expected AMD64 PE" }
           $p = Start-Process -FilePath ".\dist\PenGuru.exe" -ArgumentList "--check" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Windows self-check failed" }
-          Compress-Archive -Path dist/PenGuru.exe,LICENSE -DestinationPath dist/penguru-squad-0.2.1-windows-x86_64.zip
+          Copy-Item dist/PenGuru.exe "dist/PenGuru-${version}.exe"
+          $staging = Join-Path $env:RUNNER_TEMP 'penguru-windows'
+          New-Item -ItemType Directory -Force -Path $staging | Out-Null
+          Copy-Item "dist/PenGuru-${version}.exe",LICENSE -Destination $staging
+          Compress-Archive -Path (Join-Path $staging '*') -DestinationPath "dist/penguru-squad-${version}-windows-x86_64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -136,11 +169,15 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install "pyinstaller>=6.11,<7"
       - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
           python portable/build.py
           python -m PyInstaller --clean --noconfirm --windowed --onedir --name PenGuru --osx-bundle-identifier org.nuxel.penguru --target-arch "${{ matrix.arch }}" --add-data "dist/portable.html:." portable/desktop.py
           lipo -verify_arch "${{ matrix.arch }}" dist/PenGuru.app/Contents/MacOS/PenGuru
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" dist/PenGuru.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version}" dist/PenGuru.app/Contents/Info.plist
           dist/PenGuru.app/Contents/MacOS/PenGuru --check
-          ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-0.2.1-macos-${{ matrix.arch }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-${version}-macos-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: release-mac-${{ matrix.arch }}
@@ -175,15 +212,18 @@ jobs:
         run: |
           set -euo pipefail
           cd packages
+          version="$(tr -d '[:space:]' < VERSION)"
+          test "$GITHUB_REF_NAME" = "v$version"
           files=(
-            penguru-squad-v0.2.1.zip
-            penguru-squad_0.2.1_amd64.deb
-            penguru-squad-0.2.1-1.x86_64.rpm
-            penguru-squad-nuxel-0.2.1-1.aarch64.rpm
-            penguru-squad-0.2.1-windows-x86_64.zip
-            penguru-squad-0.2.1-macos-{x86_64,arm64}.zip
-            penguru-squad-0.2.1-android-debug.apk
-            penguru-squad-0.2.1-iphone-arm64-unsigned.ipa
+            "penguru-squad-v${version}.zip"
+            "penguru-squad_${version}_amd64.deb"
+            "penguru-squad-${version}-1.x86_64.rpm"
+            "penguru-squad-nuxel-${version}-1.aarch64.rpm"
+            "penguru-squad-${version}-windows-x86_64.zip"
+            "penguru-squad-${version}-macos-x86_64.zip"
+            "penguru-squad-${version}-macos-arm64.zip"
+            "penguru-squad-${version}-android-debug.apk"
+            "penguru-squad-${version}-iphone-arm64-unsigned.ipa"
           )
           for file in "${files[@]}"; do
             test -s "$file"

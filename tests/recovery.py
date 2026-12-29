@@ -10,8 +10,10 @@ ns = '{http://schemas.android.com/apk/res/android}'
 a,b,c = map(int,version.split('.'))
 assert manifest.get(ns+'versionName') == version
 assert int(manifest.get(ns+'versionCode')) == 10000+a*10000+b*100+c
-for path in ('ios/build.sh','packaging/linux.sh','.github/workflows/build.yml'):
+for path in ('ios/build.sh','packaging/linux.sh'):
     assert set(re.findall(r'(?<![\d.])0\.2\.\d+',Path(path).read_text())) == {version}, path
+assert 'penguru-squad-v${version}.zip' in Path('.github/workflows/build.yml').read_text()
+assert 'penguru-squad-${version}-android-debug.apk' in Path('.github/workflows/build.yml').read_text()
 if os.getenv('GITHUB_REF_TYPE') == 'tag':
     assert os.environ['GITHUB_REF_NAME'] == 'v'+version
 changed = set()

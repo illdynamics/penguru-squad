@@ -1,4 +1,4 @@
-# PenGuru Squad 0.2.1
+# PenGuru Squad 0.2.2
 
  **Developer candidate** · [Verification and scores](docs/AUDIT.md) · [Finishing mission](FINISH.md)
 
@@ -19,19 +19,21 @@ Model weights, account credentials and signing keys are excluded. The build jobs
 
 ## Build and release
 
+`VERSION` is the release source of truth (`0.2.2`). The Android manifest uses the matching version code (`10202`), while scripts and workflow artifact names derive their version from `VERSION`.
+
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
-The [workflow](.github/workflows/build.yml) builds on main pushes, pull requests, manual dispatch and pushes of v0.2.1. Manual dispatch produces artifacts only. A matching tag push creates a GitHub prerelease with checksums after every job succeeds. The release job needs contents write access. Other jobs use read access. Example for an empty remote, after reviewing the files:
+The [workflow](.github/workflows/build.yml) builds on main pushes, pull requests, manual dispatch and version tag pushes. Manual dispatch produces artifacts only. A matching tag push creates a GitHub prerelease with checksums after every job succeeds. The release job needs contents write access. Other jobs use read access. Example for an empty remote, after reviewing the files:
 
 ```sh
 git init -b main
 git add .
-git commit -m "PenGuru Squad v0.2.1"
+git commit -m "PenGuru Squad v0.2.2"
 git remote add origin https://github.com/illdynamics/penguru-squad.git
 git push -u origin main
 # After the main build passes, publish a prerelease with:
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
@@ -51,7 +53,7 @@ python tests/browser.py
 
 ## Android
 
-The original 0.9.11-beta APK is under android/reference. The v0.2.1 build compiles all 11 Java files with javac and D8. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
+The original 0.9.11-beta APK is under android/reference. The v0.2.2 build compiles all 11 Java files with javac and D8. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0"
@@ -59,7 +61,7 @@ bash android/penguru-squad/scripts/build-apk.sh
 python3 tests/android.py dist/android/penguru-squad-debug.apk
 ```
 
-Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10201 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
+Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10202 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
 
 ## Nuxel ARM64
 
@@ -71,7 +73,7 @@ The ARM runner builds pinned llama.cpp and whisper.cpp, the C worker and a Fedor
 2. Install the aarch64 package on the phone and turn PenGuru off in Settings. Run the following on the phone as root when a bridge restart is acceptable.
 
 ```sh
-dnf install ./penguru-squad-nuxel-0.2.1-1.aarch64.rpm
+dnf install ./penguru-squad-nuxel-0.2.2-1.aarch64.rpm
 penguru-nuxel-apply
 ```
 

@@ -1,4 +1,4 @@
-# PenGuru Squad 0.2.1 candidate review
+# PenGuru Squad 0.2.2 candidate review
 
 These are engineering judgments about the evidence available, not percentages of passing tests. Recovery fidelity scores 96/100. Cross-platform release readiness scores 58/100. The first measures preservation of the historical app. The second weighs reproducible builds, installation, signing, inference and device evidence. A workflow alone earns partial credit.
 
@@ -27,3 +27,10 @@ These are engineering judgments about the evidence available, not percentages of
 | Repository and documentation | 89 | Clean Git export tested. Version checks added. Historical docs retained separately. |
 
 Reproduce from the root with the README commands. The clean archive passed tests/check.sh, tests/java.sh, tests/workflow.py and packaging/linux.sh deb. Chromium could not launch because only the wrapper was installed. Android build stopped at SDK detection. No hosted runs, tags, phone writes or releases were performed. The source archive includes the historical APK and excludes generated dist files. The v0.2 port report describes earlier work.
+
+
+## v0.2.2 release-workflow update
+
+- Version metadata is centralized in `VERSION` (`0.2.2`), with Android version code `10202`; package, iOS, Linux, source-archive and workflow names all derive from it.
+- The release workflow builds source, Android debug APK, Linux DEB/RPM, Nuxel ARM64 RPM, Windows x86_64 ZIP, macOS x86_64/arm64 ZIPs and unsigned iPhone IPA; the tag job checks all nine artifacts and their checksums before creating a GitHub prerelease.
+- Local verification: `tests/check.sh`, `tests/java.sh`, `tests/workflow.py`, `tests/recovery.py` and the existing unit checks pass in this checkout. Hosted CI and device/installer gates still require GitHub and physical hardware evidence; this audit does not claim those gates are complete.
