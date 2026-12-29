@@ -273,6 +273,12 @@ jobs:
           rm -f "$dmg"
           hdiutil create -volname "PenGuru Squad $version" -srcfolder dist/PenGuru.app -ov -format UDZO "$dmg"
           hdiutil verify "$dmg"
+          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
+            hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/penguru-dmg"
+            test -d "$RUNNER_TEMP/penguru-dmg/PenGuru.app"
+            codesign --verify --strict "$RUNNER_TEMP/penguru-dmg/PenGuru.app"
+            hdiutil detach "$RUNNER_TEMP/penguru-dmg"
+          fi
           cp "$dmg" "dist/mac-${suffix}.dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
