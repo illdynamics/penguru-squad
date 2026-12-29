@@ -101,7 +101,7 @@ jobs:
           )
           grep -F "package: name='org.nuxel.penguru' versionCode='${version_code}' versionName='${version}'" badging.txt
           cp dist/android/penguru-squad-debug.apk "dist/penguru-squad-v${version}-android-arm64.apk"
-          cp dist/penguru-squad-debug.apk "dist/android-arm64.apk"
+          cp dist/android/penguru-squad-debug.apk "dist/android-arm64.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-android-arm64-apk
