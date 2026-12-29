@@ -8,12 +8,21 @@ export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 rm -rf "$ANDROID_AVD_HOME/squad-ci.avd" "$ANDROID_AVD_HOME/squad-ci.ini"
-printf 'no\n' | avdmanager create avd --force --name squad-ci --package "$image" --device pixel_6
+set +e
+avd_out="$(printf 'no\n' | avdmanager create avd --force --name squad-ci --package "$image" --device pixel_6 2>&1)"
+avd_status=$?
+set -e
+printf '%s\n' "$avd_out"
+if [[ $avd_status -ne 0 ]]; then exit "$avd_status"; fi
 # Some command-line-tools releases ignore ANDROID_AVD_HOME and create the
 # machine in ~/.android/avd. Locate the authoritative ini emitted by avdmanager
 # instead of assuming where the tool wrote it.
-ini="$(find "$ANDROID_SDK_ROOT" "$HOME/.android" "$ANDROID_USER_HOME" -name 'squad-ci.ini' -print -quit 2>/dev/null)"
-test -n "$ini"
+ini="$(find "$ANDROID_SDK_ROOT" "$HOME/.android" "$ANDROID_USER_HOME" -name 'squad-ci.ini' -print -quit 2>/dev/null || true)"
+if [[ -z "$ini" ]]; then
+  echo "No squad-ci.ini was created; AVD home: $ANDROID_AVD_HOME" >&2
+  find "$ANDROID_SDK_ROOT" "$HOME/.android" "$ANDROID_USER_HOME" -maxdepth 4 -type f 2>/dev/null | head -80 >&2
+  exit 1
+fi
 export ANDROID_AVD_HOME="$(cd "$(dirname "$ini")" && pwd)"
 test -d "$ANDROID_AVD_HOME/squad-ci.avd"
 emulator -list-avds | grep -Fx squad-ci
