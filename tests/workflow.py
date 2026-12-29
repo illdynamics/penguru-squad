@@ -11,6 +11,7 @@ assert "Publish verified v" + Path("VERSION").read_text().strip() in jobs['tag']
 assert "tag=v" + Path("VERSION").read_text().strip() in jobs['tag']['steps'][0]['run']
 assert 'sha256sum -c SHA256SUMS' in jobs['release']['steps'][-1]['run']
 assert 'gh release view' in jobs['release']['steps'][-1]['run']
+assert 'DEPENDENCIES-v${version}.txt' in jobs['integrity']['steps'][-2]['run']
 assert len(jobs['mac']['strategy']['matrix']['include'])==2
 for name,job in jobs.items():
     for step in job['steps']:

@@ -5,9 +5,9 @@
 [![CI/CD](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml)
 ![Repo Views](https://komarev.com/ghpvc/?username=illdynamics-penguru-squad&label=Repo+Views&color=blue)
 
-# PenGuru Squad 0.2.4
+# PenGuru Squad 0.2.5
 
-**Developer build** · [Release notes](docs/RELEASE-v0.2.4.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.4.md) · [Execution ledger](docs/EXECUTION-v0.2.4.md)
+**Developer build** · [Release notes](docs/RELEASE-v0.2.5.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.5.md) · [Execution ledger](docs/EXECUTION-v0.2.5.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
@@ -17,20 +17,20 @@ PenGuru routes local requests between ChatBird and CodeBird. This export include
 | Android API 26+ | Debug APK, arm64-v8a and x86_64 | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
 | Nuxel on Fedora ARM64 | Separate aarch64 RPM | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
 | Debian / Ubuntu x86_64 | DEB | Local rules, verified GGUF or external llama-server |
-| Fedora x86_64 | RPM | Same desktop client |
-| Windows x86_64 | EXE in ZIP | Same desktop client |
-| macOS Intel and Apple Silicon | Separate .app ZIPs | Same desktop client |
+| Fedora x86_64 | RPM | Local rules, verified GGUF or external llama-server |
+| Windows x86_64 | EXE in ZIP | Local rules, verified GGUF or external llama-server |
+| macOS Intel and Apple Silicon | Separate .app ZIPs | Local rules, verified GGUF or external llama-server |
 | iPhone ARM64 | Unsigned IPA | Local rules, verified GGUF or Apple’s on-device model on supported systems |
 
-Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.4.txt).
+Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.5.txt).
 
 ## Build and release
 
-`VERSION` is the release source of truth (`0.2.4`). The Android manifest uses the matching version code (`10204`), while scripts and workflow artifact names derive their version from `VERSION`.
+`VERSION` is the release source of truth (`0.2.5`). The Android manifest uses the matching version code (`10205`), while scripts and workflow artifact names derive their version from `VERSION`.
 
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
-The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.4` requests the v0.2.4 tag. That job checks VERSION, creates a new tag without moving any existing tag and uses the exact verified artifacts from that run. The publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
+The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.5` requests the v0.2.5 tag. That job checks VERSION, creates a new tag without moving any existing tag and uses the exact verified artifacts from that run. The publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
 
@@ -60,7 +60,7 @@ bash android/penguru-squad/scripts/build-apk.sh
 python3 tests/android.py dist/android/penguru-squad-debug.apk
 ```
 
-Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10204 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
+Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10205 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
 
 On an ARM64 phone choose **On this phone** in Connection, then **Import verified GGUF**. Pick a [supported model](docs/RELEASE-v0.2.4.md#android-models) and wait for verification. Select SmolLM2 for both roles or import both larger files for separate ChatBird and CodeBird generation. Built-in rules remain the default. ASK and SYSTEM still use deterministic handling. The optional Nuxel connection is independent.
 
@@ -74,7 +74,7 @@ The ARM runner builds pinned llama.cpp and whisper.cpp, the C worker and a Fedor
 2. Install the aarch64 package on the phone and turn PenGuru off in Settings. Run the following on the phone as root when a bridge restart is acceptable.
 
 ```sh
-dnf install ./penguru-squad-nuxel-0.2.4-1.aarch64.rpm
+dnf install ./penguru-squad-nuxel-0.2.5-1.aarch64.rpm
 penguru-nuxel-apply
 ```
 
@@ -86,7 +86,7 @@ penguru-nuxel-apply
 
 For embedded GGUF first build the library with `python3 portable/native/build.py` using Git, CMake and a C++17 toolchain. Run the desktop client from source with `python3 portable/build.py && python3 portable/desktop.py`. The desktop launcher opens a private loopback URL in the default browser. It exits after an hour without HTTP requests. Reopen the launcher to start a new session. Drafts and replies remain in the page. Stop discards the pending response, although the local model may finish the request. Linux packages use Python and xdg-utils. Build with `bash packaging/linux.sh deb` or `bash packaging/linux.sh rpm` on x86_64 with dpkg-deb or rpmbuild installed. Windows and macOS package Python with PyInstaller.
 
-For neural desktop replies, launch your own compatible llama-server instances with verified local files, then select Local llama-server. The two ports are fixed and loopback-only.
+For neural desktop replies, import a verified GGUF in Beak or launch your own compatible llama-server instances with verified local files, then select Local llama-server. The two llama-server ports are fixed and loopback-only.
 
 ```sh
 llama-server -m /path/to/chatbird.gguf --host 127.0.0.1 --port 8081

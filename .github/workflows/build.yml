@@ -5,8 +5,14 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: penguru-squad-build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -272,7 +278,9 @@ jobs:
           if-no-files-found: error
   tag:
     needs: integrity
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified v0.2.4'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'Publish verified v0.2.5'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -282,14 +290,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.4
+          tag=v0.2.5
           api="repos/$GITHUB_REPOSITORY"
           version="$(gh api "$api/contents/VERSION?ref=$GITHUB_SHA" --jq .content | base64 -d)"
           test "v$version" = "$tag"
-          if ! gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"; then
+          if gh api "$api/git/ref/tags/$tag" --jq .object.sha >/dev/null 2>&1; then
+            test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          else
+            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
             test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           fi
-          test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
   release:
     needs: [integrity, tag]
     if: >-

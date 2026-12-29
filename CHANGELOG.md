@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5
+
+- Added foreground local speech, wake-gated hands-free turns, speech controls and export on supported portable clients.
+- Publish the exact nine verified payloads on a release request without a second matrix build.
+
 ## 0.2.4
 
 - Added an ARM64 Android GGUF worker and verified private imports alongside the recovered app.

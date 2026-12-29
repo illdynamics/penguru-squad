@@ -1,6 +1,8 @@
-# PenGuru Squad 0.2.7
+# PenGuru Squad 0.2.5 audit
 
-[Current scope](SOLIDNESS-CERTIFICATION-v0.2.7.md) · [Platform differences](RELEASE-v0.2.7.md)
+[Current qualification results](SOLIDNESS-CERTIFICATION-v0.2.5.md) · [Release and upgrade guide](RELEASE-v0.2.5.md) · [Execution ledger](EXECUTION-v0.2.5.md)
+
+This release advances the portable desktop and iPhone clients with shared routing identity, foreground speech, wake-gated hands-free turns, speech controls, local read-aloud and transcript export. It also keeps the nine-payload release workflow tied to the exact verified source commit. Physical microphones, battery/thermal behavior, signing continuity and live inference on every platform remain unqualified by this report.
 
 ## Historical audit
 
@@ -39,7 +41,6 @@ These are engineering judgments about the evidence available, not percentages of
 | Repository and documentation | 89 | Clean Git export tested. Version checks added. Historical docs retained separately. |
 
 Reproduce from the root with the README commands. The clean archive passed tests/check.sh, tests/java.sh, tests/workflow.py and packaging/linux.sh deb. Chromium could not launch because only the wrapper was installed. Android build stopped at SDK detection. No hosted runs, tags, phone writes or releases were performed. The source archive includes the historical APK and excludes generated dist files. The v0.2 port report describes earlier work.
-
 
 ## v0.2.2 release-workflow update
 
