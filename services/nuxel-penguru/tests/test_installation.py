@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import sys
 import unittest
+import tempfile
 from unittest.mock import patch
 
 SERVICE = Path(__file__).resolve().parents[1]
@@ -15,6 +16,21 @@ spec.loader.exec_module(installer)
 
 
 class InstallationTests(unittest.TestCase):
+    def test_atomic_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            target = root / 'settings'
+            installer.atomic_install(target, b'original', 0o600)
+            with patch.object(Path, 'replace', side_effect=OSError('full')):
+                with self.assertRaises(OSError):
+                    installer.atomic_install(target, b'new', 0o600)
+            self.assertEqual(list(root.iterdir()), [target])
+            self.assertEqual(target.read_bytes(), b'original')
+            link = root / 'linked'
+            link.symlink_to(root)
+            with self.assertRaises(ValueError):
+                installer.atomic_install(link / 'settings', b'new', 0o600)
+
     def test_unsigned_download_refused_before_network(self):
         registry = ModelRegistry(str(SERVICE / 'manifests'), '/nonexistent', trusted_key='/nonexistent/key')
         with patch('model_store.downloader.threading.Thread') as thread:

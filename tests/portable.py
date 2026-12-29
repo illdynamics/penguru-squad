@@ -18,5 +18,16 @@ with server(Path('dist/portable.html')) as srv:
     path=srv.prefix+'generate'
     assert request('POST',path)[0]==403
     assert request('POST',path,'http://'+srv.host,'other')[0]==400
+    payload = json.dumps(dict(bird='CodeBird', text='test')).encode()
+    for extra in [("Content-Length", str(len(payload))), ("Transfer-Encoding", "chunked")]:
+        c=http.client.HTTPConnection(srv.host, timeout=3)
+        c.putrequest("POST", path)
+        c.putheader("Origin","http://"+srv.host)
+        c.putheader("Content-Type","application/json")
+        c.putheader("Content-Length",str(len(payload)))
+        c.putheader(*extra)
+        c.endheaders(payload)
+        assert c.getresponse().status==400
+        c.close()
     srv.shutdown()
 print('Desktop loopback, session path and origin checks PASS')

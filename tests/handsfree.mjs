@@ -28,3 +28,25 @@ controls['voice-loop'].onclick();await tick(20);assert.ok(v.recording);
 document.hidden=true;listeners.forEach(f=>f());await tick(20);
 document.hidden=false;await v.rearm();assert.equal(opened,closed);assert.ok(!v.recording);
 console.log('Hands-free consent, repeated wake requirement, ASR noise, stop and visibility PASS');
+
+let unplug, release;
+navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+  opened++;
+  release = () => resolve({getTracks:()=>[{
+    stop(){closed++},
+    addEventListener(name, callback){if(name==='ended')unplug=callback}
+  }]});
+});
+const before = opened;
+v.startFixed(); v.startFixed();
+assert.equal(v.captureState,'opening');
+assert.equal(opened,before+1);
+await v.stop(); release(); await tick(10);
+assert.equal(opened,closed);
+v.startFixed(); release(); await tick(10);
+assert.equal(v.captureState,'listening');
+unplug(); await tick(10);
+assert.equal(v.captureState,'idle');
+assert.equal(opened,closed);
+assert.equal(events.length,2);
+console.log('Duplicate open, late permission and microphone disconnect PASS');

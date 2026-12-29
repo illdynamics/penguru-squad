@@ -3,6 +3,8 @@ import http.client, http.server, json, secrets, sys, threading, time, webbrowser
 from pathlib import Path
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = 10
+
     def log_message(self,*args): pass
     def reply(self,code,body,mime='application/json'):
         self.send_response(code)
@@ -14,24 +16,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def allowed(self,suffix):
-        return self.headers.get('Host')==self.server.host and self.path==self.server.prefix+suffix
+        return self.headers.get_all('Host')==[self.server.host] and self.path==self.server.prefix+suffix
     def do_GET(self):
         if not self.allowed(''): return self.send_error(404)
         self.server.touched=time.monotonic()
         self.reply(200,self.server.page,'text/html; charset=utf-8')
     def do_POST(self):
-        if (not self.allowed('generate') or self.headers.get('Origin')!='http://'+self.server.host
+        if (not self.allowed('generate') or self.headers.get_all('Origin')!=['http://'+self.server.host]
                 or self.headers.get_content_type()!='application/json'):
             return self.send_error(403)
         try:
-            n=int(self.headers.get('Content-Length','0'))
+            lengths = self.headers.get_all('Content-Length', [])
+            if 'Transfer-Encoding' in self.headers or len(lengths) != 1 or not lengths[0].isdigit():
+                raise ValueError()
+            n=int(lengths[0])
             if not 0<n<=65536:raise ValueError()
-            data=json.loads(self.rfile.read(n))
+            raw = self.rfile.read(n)
+            if len(raw) != n: raise ValueError()
+            data=json.loads(raw)
             bird=data['bird']
             port={'ChatBird':8081,'CodeBird':8082}[bird]
             prompt=data['text']
             if not isinstance(prompt,str) or not 1<=len(prompt)<=8000:raise ValueError()
-        except (ValueError,TypeError,KeyError):
+        except (ValueError,TypeError,KeyError,RecursionError):
             return self.send_error(400)
         self.server.touched=time.monotonic()
         conn=http.client.HTTPConnection('127.0.0.1',port,timeout=150)
@@ -40,15 +47,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
             conn.request('POST','/v1/chat/completions',body,{'Content-Type':'application/json'})
             response=conn.getresponse()
             if response.status!=200:raise ValueError()
-            answer=json.loads(response.read(2**20))['choices'][0]['message']['content']
+            raw = response.read(2**20 + 1)
+            if len(raw) > 2**20: raise ValueError()
+            answer=json.loads(raw)['choices'][0]['message']['content']
             if not isinstance(answer,str):raise ValueError()
             self.reply(200,json.dumps(dict(answer=answer)).encode())
-        except (OSError,http.client.HTTPException,ValueError,KeyError,IndexError,TypeError):
+        except (OSError,http.client.HTTPException,ValueError,KeyError,IndexError,TypeError,RecursionError):
             self.reply(502,json.dumps(dict(error=f'Start llama-server on 127.0.0.1:{port} with the {bird} GGUF.')).encode())
         finally:conn.close()
 
+class LocalServer(http.server.ThreadingHTTPServer):
+    def __init__(self, *args):
+        self.slots = threading.BoundedSemaphore(12)
+        super().__init__(*args)
+
+    def process_request(self, request, address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.slots.release()
+
+
 def server(page):
-    srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    srv=LocalServer(('127.0.0.1',0),Handler)
     srv.host='127.0.0.1:'+str(srv.server_port)
     srv.prefix='/'+secrets.token_urlsafe(24)+'/'
     srv.page=page.read_bytes()

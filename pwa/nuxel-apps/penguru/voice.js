@@ -98,6 +98,12 @@ export function voiceControls(call, available, onText) {
   const host = typeof window !== 'undefined' ? window.NuxelAndroid : null;
   let active = false, stream = null, context = null, processor = null, chunks = [], timer = null;
   let epoch = 0;
+  let capture = 'idle';
+  function transition(from, to) {
+    if (capture !== from) return false;
+    capture = to;
+    return true;
+  }
   // Android can return ERROR_RECOGNIZER_BUSY / ERROR_CLIENT for a moment while
   // the speech service releases the background listener. Retry those
   // automatically instead of making the owner tap the microphone again.
@@ -266,13 +272,16 @@ export function voiceControls(call, available, onText) {
     deliver(text, true);
   }
 
-  async function stop() {
+  async function stop(recognize = false) {
+    capture = recognize === true ? 'recognizing' : 'idle';
+    finishing = recognize === true;
+    chunks = [];
     active = false;
     manualStop = false;
     transcribing = false;
     held = false;
     pendingText = '';
-    epoch++;
+    const closing = ++epoch;
     busyRetries = 0;
     clearTimeout(timer);
     timer = null;
@@ -284,9 +293,7 @@ export function voiceControls(call, available, onText) {
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       if (context) { const c = context; context = null; try { await c.close(); } catch (error) { /* closed */ } }
     } finally {
-      chunks = [];
-      updateMicUi();
-      status('Microphone closed');
+      if (closing === epoch) { updateMicUi(); status('Microphone closed'); }
     }
   }
 
@@ -600,15 +607,16 @@ export function voiceControls(call, available, onText) {
     if ($('voice-loop')) $('voice-loop').textContent = 'Start hands-free session';
   }
   async function rearm() {
-    if (!armed || document.hidden || !available() || active) return;
+    if (!armed || document.hidden || !available() || active || capture !== 'idle') return;
+    const session = epoch;
     try {
       const result = await call('get_beak');
-      if (!armed || document.hidden || active || !available()) return;
+      if (session !== epoch || !armed || document.hidden || active || !available()) return;
       if (!result.config.continuous_listening_enabled) {
         disarm(); status('Enable continuous listening in Beak settings first.'); return;
       }
       startMode('wake');
-    } catch (e) { disarm(); status(e.message); }
+    } catch (e) { if (session === epoch) { disarm(); status(e.message); } }
   }
   if ($('voice-loop')) $('voice-loop').onclick = () => {
     if (armed) { disarm(); stop(); return; }
@@ -623,16 +631,26 @@ export function voiceControls(call, available, onText) {
 
   async function recordListen(wake) {
     if (!available() || document.hidden) { status('Wait for the current answer to finish, or press Stop generation first.'); return; }
-    if (active) return;
+    if (active || !transition('idle', 'opening')) return;
     const own = ++epoch;
     const targetMs = currentMode === 'fixed' ? FIXED_RECORD_MS : 10000;
     try {
       const launcherHost = window.NuxelHost || window.parent?.NuxelHost;
       if (launcherHost?.micAuthorize) { const grant = await launcherHost.micAuthorize(); if (grant?.ok === false) throw Error('Microphone permission denied'); }
+      if (own !== epoch || document.hidden) return;
       const acquired = await navigator.mediaDevices.getUserMedia({audio: {noiseSuppression:noise !== 'off',echoCancellation:noise !== 'off',autoGainControl:noise !== 'off'},video:false});
       if (own !== epoch || document.hidden) { acquired.getTracks().forEach(t => t.stop()); return; }
+      for (const track of acquired.getTracks()) {
+        track.addEventListener?.('ended', () => {
+          if (own !== epoch) return;
+          disarm();
+          stop();
+          status('Microphone disconnected. Reconnect and tap the mic to retry.');
+        }, {once: true});
+      }
       stream = acquired; context = new AudioContext(); await context.resume();
       if (own !== epoch || document.hidden) { if (stream===acquired) await stop(); return; }
+      if (!transition('opening', 'listening')) return;
       active = true; finishing = false;
       updateMicUi();
       const source = context.createMediaStreamSource(stream); processor = context.createScriptProcessor(4096, 1, 1);
@@ -666,7 +684,7 @@ export function voiceControls(call, available, onText) {
         if (!active || own !== epoch) return;
         finishNow(currentMode === 'fixed' ? 'fixed' : 'timeout');
       }, targetMs);
-    } catch (e) { disarm(); await stop(); status(e.message); }
+    } catch (e) { if (own === epoch) { disarm(); await stop(); status(e.message); } }
   }
 
   function recordFinish() {
@@ -677,7 +695,8 @@ export function voiceControls(call, available, onText) {
     for (const chunk of chunks) { samples.set(chunk, at); at += chunk.length; }
     const audio = wav(samples, rate);
     const nextMode = currentMode;
-    stop().then(async () => {
+    stop(true).then(async () => {
+      if (epoch !== own + 1 || document.hidden || !available()) return;
       status('Microphone closed · recognizing locally…');
       try {
         const result = await call('transcribe', {audio});
@@ -699,11 +718,16 @@ export function voiceControls(call, available, onText) {
           deliver(spoken.rest, true);
         }
         status('Transcript sent automatically.');
-      } catch (e) { disarm(); status(e.message); }
-    }).finally(() => { finishing = false; });
+      } catch (e) {
+        if (epoch === own + 1) { disarm(); status(e.message); }
+      }
+    }).finally(() => {
+      if (epoch === own + 1) { transition('recognizing', 'idle'); finishing = false; }
+    });
   }
 
   function startMode(nextMode) {
+    if (capture !== 'idle') return;
     if (nextMode !== 'wake') disarm();
     busyRetries = 0;
     if (nativeAvailable()) {
@@ -768,6 +792,7 @@ export function voiceControls(call, available, onText) {
     get endSilenceMs() { return endSilenceMs; },
     get commands() { return commands; },
     get noise() { return noise; },
+    get captureState() { return capture; },
     get recording() { return active; },
     get pending() { return !!pendingText; },
   };

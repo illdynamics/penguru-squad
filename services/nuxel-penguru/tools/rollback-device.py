@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import tempfile
 import subprocess
 
 
@@ -21,7 +22,7 @@ def main():
     records = json.loads(receipt.read_text())
     for record in records:
         target = Path(record['target'])
-        if target.is_symlink() or not target.is_file():
+        if target.resolve() != target.absolute() or not target.is_file():
             raise RuntimeError('Target changed since installation: ' + str(target))
         if hashlib.sha256(target.read_bytes()).hexdigest() != record['sha256']:
             raise RuntimeError('Preserving post-install edits: ' + str(target))
@@ -35,11 +36,15 @@ def main():
     for record in reversed(records):
         target = Path(record['target'])
         if record['existed']:
-            staged = target.with_name(target.name + '.penguru-restore')
-            shutil.copy2(record['backup'], staged)
-            if 'old_uid' in record:
-                os.chown(staged, record['old_uid'], record['old_gid'])
-            staged.replace(target)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                staged = Path(stream.name)
+            try:
+                shutil.copy2(record['backup'], staged)
+                if 'old_uid' in record:
+                    os.chown(staged, record['old_uid'], record['old_gid'], follow_symlinks=False)
+                staged.replace(target)
+            finally:
+                staged.unlink(missing_ok=True)
         else:
             target.unlink()
     subprocess.run(['systemctl', 'daemon-reload'], check=True)

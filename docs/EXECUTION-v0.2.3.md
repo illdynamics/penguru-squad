@@ -10,3 +10,8 @@ Local DEB extraction/startup, Java, workflow and recovery checks passed.
 Controller and storage checkpoint covers queue recovery, cancellation, bounded
 worker output, atomic records and staging cleanup. Next check voice races and
 desktop transport. Local Chromium launcher lacks its binary, so use hosted verify.
+
+883e66b passed hosted Apple Silicon startup and iOS build in run 52578730544.
+Local fixtures passed duplicate microphone open, permission cancellation,
+track loss, ambiguous HTTP framing and interrupted atomic upgrade. Next check
+the inference success contract and the complete artifact set before tagging.

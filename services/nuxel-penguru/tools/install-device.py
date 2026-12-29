@@ -16,6 +16,7 @@ import shutil
 import socket
 import subprocess
 import time
+import tempfile
 
 
 def merge_registry(existing, incoming):
@@ -66,6 +67,24 @@ def merge_api(existing):
         "            return penguru_api.handle(app_id, self._session_token(), verb, params)\n") + existing[insertion:]
 
 
+def atomic_install(destination, content, mode, owner=None):
+    if destination.resolve() != destination.absolute():
+        raise ValueError('Refusing linked destination')
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
+        path = Path(staged.name)
+        try:
+            staged.write(content)
+            staged.flush()
+            if owner:
+                os.fchown(staged.fileno(), *owner)
+            os.fchmod(staged.fileno(), mode)
+            os.fsync(staged.fileno())
+            staged.close()
+            path.replace(destination)
+        finally:
+            path.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
@@ -79,10 +98,10 @@ def main():
     receipt_dir.mkdir(parents=True, mode=0o700, exist_ok=False)
     files = []
     def save():
-        (receipt_dir / 'receipt.json').write_text(json.dumps(files, indent=2) + '\n')
+        atomic_install(receipt_dir / 'receipt.json', json.dumps(files, indent=2).encode(), 0o600)
     def install(destination, content, mode=0o644):
         destination = Path(destination)
-        if destination.is_symlink():
+        if destination.is_symlink() or destination.resolve() != destination.absolute():
             raise ValueError('Refusing symlink target: ' + str(destination))
         if isinstance(content, str):
             content = content.encode()
@@ -99,10 +118,7 @@ def main():
                        old_sha256=hashlib.sha256(backup.read_bytes()).hexdigest())
         files.append(row)
         save()
-        staged = destination.with_name(destination.name + '.penguru-stage')
-        staged.write_bytes(content)
-        staged.chmod(mode)
-        staged.replace(destination)
+        atomic_install(destination, content, mode)
     try:
         for unit in ('nuxel-penguru-download', 'nuxel-penguru'):
             if subprocess.run(['systemctl', 'is-active', '--quiet', unit]).returncode == 0:
@@ -168,6 +184,8 @@ def main():
             subprocess.run(['useradd', '--system', '--user-group', '--no-create-home', '--home-dir', '/var/lib/nuxel-penguru', '--shell', '/usr/sbin/nologin', 'nuxel-penguru'], check=True)
             account = pwd.getpwnam('nuxel-penguru')
         state = Path('/var/lib/nuxel-penguru')
+        if state.resolve() != state:
+            raise RuntimeError('Refusing linked service state')
         state.mkdir(mode=0o700, exist_ok=True)
         # Shared Beak config: deploy once, never overwrite an owner's choices.
         # The same state file is read by PenGuru Squad and Nuxel Settings.
@@ -177,7 +195,7 @@ def main():
             if item.is_symlink():
                 raise RuntimeError('Symlink in PenGuru state; ownership not changed')
         for item in [state, *state.rglob('*')]:
-            os.chown(item, account.pw_uid, account.pw_gid)
+            os.chown(item, account.pw_uid, account.pw_gid, follow_symlinks=False)
         subprocess.run(['systemctl', 'daemon-reload'], check=True)
         subprocess.run(['systemctl', 'restart', 'nuxel-http-bridge'], check=True)
         for attempt in range(40):
@@ -193,8 +211,9 @@ def main():
         for row in reversed(files):
             destination = Path(row['target'])
             if row['existed']:
-                shutil.copy2(row['backup'], destination)
-                os.chown(destination, row['old_uid'], row['old_gid'])
+                backup = Path(row['backup'])
+                atomic_install(destination, backup.read_bytes(), backup.stat().st_mode & 0o7777,
+                               (row['old_uid'], row['old_gid']))
             elif destination.exists():
                 destination.unlink()
         subprocess.run(['systemctl', 'daemon-reload'])
