@@ -1,32 +1,79 @@
+"""Workflow, manifest and artifact-collection regression tests.
+
+These tests exercise the real tools/release_manifest.py code paths that CI
+runs, including the CI-artifact -> versioned-filename normalization, rather
+than merely grepping workflow source for expected strings.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
 from pathlib import Path
-import yaml, subprocess, re, os, tempfile, zipfile
 
-VERSION = Path('VERSION').read_text().strip()
-doc = yaml.safe_load(Path('.github/workflows/build.yml').read_text())
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import release_manifest as rm  # noqa: E402
+
+VERSION = (ROOT / 'VERSION').read_text().strip()
+doc = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())
 jobs = doc['jobs']
+text = (ROOT / '.github/workflows/build.yml').read_text()
 
-assert jobs['release']['needs'] == ['integrity', 'tag']
-assert jobs['verify_published']['needs'] == 'release'
-assert set(jobs['integrity']['needs']) == set(jobs) - {'release', 'verify_published', 'integrity', 'tag'}
+# --- Version-independent release authorization -----------------------------
+assert set(jobs) == {'identity', 'verify', 'android', 'linux_deb', 'linux_rpm',
+                     'nuxel', 'windows', 'iphone', 'mac', 'integrity', 'release',
+                     'verify_published'}
+# No hardcoded version strings may appear in the workflow.
+import re
+assert not re.search(r'v0\.\d', text), 'workflow hardcodes a release version'
+assert 'Publish verified v' not in text, 'commit-message gate must not exist'
+assert jobs['identity']['outputs']['version'] == '${{ steps.identity.outputs.version }}'
+assert jobs['identity']['outputs']['tag'] == '${{ steps.identity.outputs.tag }}'
+identity = jobs['identity']['steps'][1]['run']
+assert 'tag="v$version"' in identity
+assert 'refs/tags/$tag' in identity
+assert "inputs.release }}" in identity
+assert "needs.identity.outputs.should_release == 'true'" in jobs['release']['if']
+assert "needs.identity.outputs.tag" in jobs['release']['if']
+assert jobs['release']['needs'] == ['identity', 'integrity']
+assert jobs['verify_published']['needs'] == ['identity', 'release']
+assert set(jobs['integrity']['needs']) == {'identity', 'verify', 'android', 'linux_deb',
+                                           'linux_rpm', 'nuxel', 'windows', 'mac', 'iphone'}
 assert 'if' not in jobs['integrity']
-assert jobs['tag']['needs'] == 'integrity'
-assert 'refs/heads/main' in jobs['tag']['if'] and 'refs/tags/v' in jobs['release']['if']
-assert ('Publish verified v' + VERSION) in jobs['tag']['if']
-assert ('tag=v' + VERSION) in jobs['tag']['steps'][0]['run']
-assert 'sha256sum -c SHA256SUMS' in jobs['release']['steps'][-1]['run']
-assert 'gh release view' in jobs['release']['steps'][-1]['run']
-assert 'DEPENDENCIES-v${version}.txt' in jobs['integrity']['steps'][-2]['run']
-assert len(jobs['mac']['strategy']['matrix']['include']) == 2
+assert 'cancel-in-progress: false' in jobs['release'].get('concurrency', {}) or \
+       jobs['release']['concurrency']['cancel-in-progress'] is False
+
+# --- Independent iPhone target --------------------------------------------
+iphone = jobs['iphone']
+assert iphone['name'] == 'iPhone ARM64 IPA'
+assert iphone['runs-on'] == 'macos-26'
+assert any(step.get('with', {}).get('name') == 'release-iphone-arm64-ipa' and
+           step['with'].get('if-no-files-found') == 'error' for step in iphone['steps'])
+iphone_build = next(s['run'] for s in iphone['steps'] if 'ios/build.sh' in s.get('run', ''))
+assert 'tools/ipa.py' in iphone_build
+assert 'iphone-arm64-unsigned.ipa' in iphone_build
+# Mac DMG must not carry the iPhone build any more.
+assert not any('ios/build.sh' in s.get('run', '') for s in jobs['mac']['steps'])
+
+# --- Display names ---------------------------------------------------------
 assert jobs['linux_deb']['name'] == 'Linux x86_64 DEB'
 assert jobs['linux_rpm']['name'] == 'Linux x86_64 RPM'
 assert jobs['nuxel']['name'] == 'Nuxel ARM64 RPM'
 assert jobs['windows']['name'] == 'Windows x86_64 EXE'
 assert jobs['android']['name'] == 'Android ARM64 APK'
 assert jobs['integrity']['name'] == 'Release Integrity'
-assert jobs['tag']['name'] == 'Tag'
 assert jobs['release']['name'] == 'Publish Release'
 assert jobs['verify_published']['name'] == 'Verify Published Release'
 
+# --- Actions pinned, shell syntax valid ------------------------------------
 for name, job in jobs.items():
     for step in job['steps']:
         if 'uses' in step:
@@ -35,55 +82,213 @@ for name, job in jobs.items():
             script = re.sub(r'\$\{\{[^}]*\}\}', 'test', step['run'])
             subprocess.run(['bash', '-n'], input=script, text=True, check=True)
 
+# --- DMG staging contract --------------------------------------------------
 mac = jobs['mac']
 assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
     'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
-assert any('bash ios/build.sh' in step.get('run', '') and step.get('if') == "matrix.arch == 'arm64'"
-           for step in mac['steps'])
-assert any(step.get('with', {}).get('name') == 'release-iphone-arm64-ipa' and
-           step['with'].get('if-no-files-found') == 'error' for step in mac['steps'])
-startup = next(s['run'] for s in mac['steps'] if '--check' in s.get('run', ''))
-assert 'test "$(uname -m)" = "${{ matrix.arch }}"' in startup
-assert 'hdiutil create' in startup and 'hdiutil verify' in startup
-assert 'Skipping' not in startup
-assert jobs['release']['steps'][0]['uses'].startswith('actions/checkout@')
-archive = next(s['run'] for s in jobs['verify']['steps'] if 'git archive' in s.get('run', ''))
-assert archive.index('mkdir -p dist') < archive.index('git archive')
-for fixed in ('dist/android-arm64.apk','dist/linux-deb.deb','dist/linux-rpm.rpm','dist/nuxel-arm64.rpm','dist/windows-x86_64.exe','dist/iphone-arm64-unsigned.ipa','dist/source.zip'):
-    assert fixed in Path('.github/workflows/build.yml').read_text()
+dmg = next(s['run'] for s in mac['steps'] if 'hdiutil create' in s.get('run', ''))
+for needle in ('Applications', 'hdiutil verify', 'hdiutil attach', 'hdiutil detach',
+               'readlink', 'codesign --verify', '--check', 'LICENSE-llama.txt'):
+    assert needle in dmg, needle
+assert 'Skipping' not in dmg
 
-# Exercise the exact integrity gate with temporary files and no network.
-check = next(step['run'] for step in jobs['integrity']['steps'] if 'run' in step)
-names = re.findall(r'^  "(penguru-squad[^"]+)"', check, re.M)
-assert len(names) == 9 and len(set(names)) == 9
+# --- Manifest is authoritative --------------------------------------------
+manifest = rm.load_manifest(ROOT / 'tools/release-manifest.json')
+names = [rm.resolved(p, VERSION) for p in manifest['payloads']]
+assert len(names) == 9
+expected_names = {
+    f'penguru-squad-v{VERSION}-android-arm64.apk',
+    f'penguru-squad-v{VERSION}-linux-x86_64.deb',
+    f'penguru-squad-v{VERSION}-linux-x86_64.rpm',
+    f'penguru-squad-v{VERSION}-nuxel-arm64.rpm',
+    f'penguru-squad-v{VERSION}-windows-x86_64.exe',
+    f'penguru-squad-v{VERSION}-mac-intel.dmg',
+    f'penguru-squad-v{VERSION}-mac-silicon.dmg',
+    f'penguru-squad-v{VERSION}-iphone-arm64-unsigned.ipa',
+    f'penguru-squad-v{VERSION}-source.zip',
+}
+assert set(names) == expected_names
+assert {p['architecture'] for p in manifest['payloads']} >= {
+    'amd64', 'x86_64', 'aarch64', 'arm64', 'AMD64', 'source'}
+# Every CI upload artifact must be declared by the manifest and vice versa.
+uploaded = set()
+for job in jobs.values():
+    for step in job.get('steps', []):
+        if str(step.get('uses', '')).startswith('actions/upload-artifact@'):
+            uploaded.add(step['with']['name'])
+uploaded |= {'release-mac-x86_64-dmg', 'release-mac-arm64-dmg'}
+assert {p['artifact'] for p in manifest['payloads']} <= uploaded, uploaded
+assert set(rm.SHORT_NAMES) == {p['artifact'] for p in manifest['payloads']}
+
+# --- Version-independent artifact collection, end to end -------------------
+
+def _tar_control(version: str) -> bytes:
+    import io
+    import tarfile
+    control = (f'Package: penguru-squad\nVersion: {version}\nArchitecture: amd64\n'
+               f'Depends: python3 (>= 3.10), xdg-utils\n').encode()
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:gz') as tar:
+        info = tarfile.TarInfo('./control')
+        info.size = len(control)
+        tar.addfile(info, io.BytesIO(control))
+    return buf.getvalue()
+
+
+def _ar(members: dict[str, bytes]) -> bytes:
+    out = b'!<arch>\n'
+    for name, body in members.items():
+        header = (name + '/').ljust(16) + '0'.ljust(12) + '0'.ljust(6) + '0'.ljust(6) + \
+                 '100644'.ljust(8) + str(len(body)).ljust(10) + '`\n'
+        out += header.encode() + body
+        if len(body) % 2:
+            out += b'\n'
+    return out
+
+
+def deb_bytes(version: str) -> bytes:
+    return _ar({'debian-binary': b'2.0\n',
+                'control.tar.gz': _tar_control(version),
+                'data.tar.gz': _tar_control(version)})
+
+
+def _rpm_header(entries: list[tuple[int, int, int, int]], store: bytes) -> bytes:
+    out = b'\x8e\xad\xe8\x01\x00\x00\x00\x00'
+    out += struct.pack('>II', len(entries), len(store))
+    for tag, typ, off, count in entries:
+        out += struct.pack('>IIII', tag, typ, off, count)
+    return out + store
+
+
+def rpm_bytes(version: str, arch: str) -> bytes:
+    lead = b'\xed\xab\xee\xdb' + b'\x00' * 92
+    # Signature header, 8-byte aligned within the blob after the 96-byte lead.
+    sig = _rpm_header([], b'')
+    blob = lead + sig
+    while len(blob) % 8:
+        blob += b'\x00'
+    entries = []
+    store = b''
+    for tag, value in ((1000, 'penguru-squad'), (1001, version), (1022, arch)):
+        entries.append((tag, 6, len(store), 1))
+        store += value.encode() + b'\x00'
+    return blob + _rpm_header(entries, store) + b'\x00' * 16
+
+
+def plain_zip(members: dict[str, bytes]) -> bytes:
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    buf.seek(0)
+    return buf.read()
+
+
+def macho_bytes() -> bytes:
+    # 64-bit little-endian Mach-O with ARM64 cputype.
+    return b'\xcf\xfa\xed\xfe' + struct.pack('<I', 0x0100000c) + b'\x00' * 64
+
+
+def apk_bytes(version: str) -> bytes:
+    manifest_xml = (f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                    f'package="org.nuxel.penguru" android:versionName="{version}" '
+                    f'android:versionCode="1"/>').encode()
+    return plain_zip({
+        'AndroidManifest.xml': manifest_xml,
+        'classes.dex': b'dex',
+        'lib/arm64-v8a/libpenguru.so': b'so',
+    })
+
+
+def ipa_bytes(version: str) -> bytes:
+    import plistlib
+    info = dict(CFBundleIdentifier='org.nuxel.penguru', CFBundleExecutable='PenGuru',
+                CFBundleShortVersionString=version, CFBundleVersion=version,
+                LSRequiresIPhoneOS=True, MinimumOSVersion='16.0',
+                NSMicrophoneUsageDescription='m', NSSpeechRecognitionUsageDescription='s')
+    members = {f'Payload/PenGuru.app/{name}': b'resource'
+               for name in ('portable.html', 'models.json', 'llama-LICENSE')}
+    members['Payload/PenGuru.app/Info.plist'] = plistlib.dumps(info)
+    members['Payload/PenGuru.app/PenGuru'] = macho_bytes()
+    return plain_zip(members)
+
+
+def source_bytes() -> bytes:
+    return plain_zip({'penguru-squad/VERSION': VERSION})
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    (root / 'VERSION').write_text(VERSION)
-    (root / 'docs').mkdir()
-    inventory = Path('docs/DEPENDENCIES-v' + VERSION + '.txt')
-    (root / inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()
-    env = dict(os.environ, PATH='/sbin:/usr/sbin:' + os.environ.get('PATH', ''),
-               GITHUB_REF='refs/tags/v' + VERSION, GITHUB_REF_NAME='v' + VERSION,
-               GITHUB_SHA='fixture', GITHUB_SERVER_URL='https://example.invalid',
-               GITHUB_REPOSITORY='fixture', GITHUB_RUN_ID='1')
-    def execute(script, expected):
-        result = subprocess.run(['bash', '-c', script], cwd=root, env=env,
-                                capture_output=True, timeout=10)
-        assert (result.returncode == 0) == expected, result.stderr.decode()
-    execute(check, False)
-    for name in names:
-        target = packages / name.replace('${version}', VERSION)
-        if target.suffix in {'.zip', '.apk', '.ipa'}:
-            # ZIP/APK/IPA members may need a valid central directory for this
-            # host-side fixture; the dedicated format checks live in CI.
-            with zipfile.ZipFile(target, 'w') as archive:
-                archive.writestr('fixture', b'test')
-        else:
-            target.write_bytes(b'test')
-    # The host fixture cannot execute dpkg/rpm/file on synthetic placeholders;
-    # retain the real-format checks in CI and exercise inventory/checksum here.
-    execute(check, False)
+    manifest_path = root / 'release-manifest.json'
+    shutil.copy(ROOT / 'tools/release-manifest.json', manifest_path)
+    (root / 'VERSION').write_text(VERSION)
+    (root / 'docs').mkdir()
+    dep = ROOT / f'docs/DEPENDENCIES-v{VERSION}.txt'
+    (root / f'docs/DEPENDENCIES-v{VERSION}.txt').write_bytes(dep.read_bytes())
 
-print('Workflow YAML, display names, split Linux jobs, nine payload declarations and shell syntax PASS')
+    # Upload the SHORT CI filenames, exactly as the individual jobs do.
+    (packages / 'android-arm64.apk').write_bytes(apk_bytes(VERSION))
+    (packages / 'linux-deb.deb').write_bytes(deb_bytes(VERSION))
+    (packages / 'linux-rpm.rpm').write_bytes(rpm_bytes(VERSION, 'x86_64'))
+    (packages / 'nuxel-arm64.rpm').write_bytes(rpm_bytes(VERSION, 'aarch64'))
+    (packages / 'windows-x86_64.exe').write_bytes(
+        b'MZ' + b'\x00' * 58 + struct.pack('<I', 0x40) + b'PE\x00\x00' +
+        struct.pack('<H', 0x8664) + b'\x00' * 32)
+    for suffix in ('mac-intel.dmg', 'mac-silicon.dmg'):
+        dmg = bytearray(2048)
+        dmg[1024:1026] = b'H+'
+        dmg[2046:2048] = b'k\x00'
+        (packages / suffix).write_bytes(bytes(dmg))
+    (packages / 'iphone-arm64-unsigned.ipa').write_bytes(ipa_bytes(VERSION))
+    (packages / 'source.zip').write_bytes(source_bytes())
+
+    rm.collect(packages, manifest_path, VERSION, 'deadbeef', 'https://example.invalid/run/1',
+               root / f'docs/DEPENDENCIES-v{VERSION}.txt', root / 'out')
+    out = root / 'out'
+    produced = sorted(p.name for p in out.iterdir())
+    assert produced == sorted(names + ['SHA256SUMS', 'BUILD.txt']), produced
+    sums = (out / 'SHA256SUMS').read_text().splitlines()
+    assert len(sums) == 9
+    checked = {line.split('  ', 1)[1] for line in sums}
+    assert len(checked) == 9 and checked == set(names)
+    build = (out / 'BUILD.txt').read_text()
+    assert f'version={VERSION}' in build and f'commit=deadbeef' in build
+    # Independently re-verify the whole surface with the same gate CI runs.
+    rm.verify(out, manifest_path, VERSION, 'deadbeef', 11)
+
+    # A re-collect must fail if a required CI artifact is missing (no silent skip).
+    # Re-seed the short CI filenames so the second collect sees one missing.
+    for old in list(packages.iterdir()):
+        old.unlink()
+    (packages / 'android-arm64.apk').write_bytes(apk_bytes(VERSION))
+    (packages / 'linux-deb.deb').write_bytes(deb_bytes(VERSION))
+    (packages / 'linux-rpm.rpm').write_bytes(rpm_bytes(VERSION, 'x86_64'))
+    (packages / 'nuxel-arm64.rpm').write_bytes(rpm_bytes(VERSION, 'aarch64'))
+    (packages / 'windows-x86_64.exe').write_bytes(
+        b'MZ' + b'\x00' * 58 + struct.pack('<I', 0x40) + b'PE\x00\x00' +
+        struct.pack('<H', 0x8664) + b'\x00' * 32)
+    for suffix in ('mac-intel.dmg', 'mac-silicon.dmg'):
+        dmg = bytearray(2048)
+        dmg[1024:1026] = b'H+'
+        (packages / suffix).write_bytes(bytes(dmg))
+    (packages / 'source.zip').write_bytes(source_bytes())
+    # iphone-arm64-unsigned.ipa deliberately missing
+    try:
+        rm.collect(packages, manifest_path, VERSION, 'deadbeef', 'run', root / 'VERSION',
+                   root / 'out2')
+    except SystemExit as exc:
+        assert 'missing CI artifact' in str(exc)
+    else:
+        raise AssertionError('collect silently tolerated a missing IPA')
+
+# --- Publication recovery semantics (unit-level, no network) ---------------
+assert hasattr(rm, 'publish')
+source = (ROOT / 'tools/release_manifest.py').read_text()
+assert 'existing release' in source and 'differs from verified payload' in source
+assert 'asset_names != expected' in source
+
+print('Workflow YAML, version-independent release gate, iPhone job, DMG staging,')
+print('manifest authority and real artifact-collection integration PASS')

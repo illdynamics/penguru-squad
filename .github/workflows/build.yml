@@ -5,6 +5,13 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish the exact verified tag release (tag must match VERSION)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
 
 permissions:
   contents: read
@@ -14,6 +21,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  identity:
+    name: Release Identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      tag: ${{ steps.identity.outputs.tag }}
+      should_release: ${{ steps.identity.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
+        with:
+          fetch-depth: 0
+      - id: identity
+        name: Resolve version and release authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          authorized=false
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/tags/$tag" ]]; then
+            authorized=true
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/tags/$tag" && "${{ inputs.release }}" == "true" ]]; then
+            authorized=true
+          fi
+          echo "should_release=$authorized" >> "$GITHUB_OUTPUT"
+          echo "version=$version tag=$tag release=$authorized"
   verify:
     name: Verify
     runs-on: ubuntu-24.04
@@ -145,7 +181,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
-      - run: sudo dnf install -y python3 python3-pip git cmake make gcc-c++ rpm-build rpm-sign dpkg-dev coreutils
+      - run: sudo dnf install -y python3 python3-pip git cmake make gcc-c++ rpm-build rpm-sign dpkg-dev coreutils rpm
       - run: dnf install -y python3-xdg-utils || true
       - run: python3 portable/native/build.py
       - run: python3 tests/portable_inference.py
@@ -231,6 +267,42 @@ jobs:
           name: release-windows-x86_64-exe
           path: dist/windows-x86_64.exe
           if-no-files-found: error
+  iphone:
+    name: iPhone ARM64 IPA
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
+      - name: Verify Apple toolchain
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos swiftc --version
+      - name: Build and certify the iPhone ARM64 IPA
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if bash ios/build.sh; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "iPhone build attempt $attempt failed; retrying after cleanup"
+            rm -rf dist/native build
+            sleep $((attempt * 10))
+          done
+          version="$(tr -d '[:space:]' < VERSION)"
+          ipa="dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
+          test -s "$ipa"
+          python3 tools/ipa.py "$ipa" "$version"
+          cp "$ipa" dist/iphone-arm64-unsigned.ipa
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
+        with:
+          name: release-iphone-arm64-ipa
+          path: dist/iphone-arm64-unsigned.ipa
+          if-no-files-found: error
   mac:
     name: Mac ${{ matrix.arch }} DMG
     strategy:
@@ -271,188 +343,151 @@ jobs:
           if [[ "${{ matrix.arch }}" == x86_64 ]]; then suffix=mac-intel; else suffix=mac-silicon; fi
           dmg="dist/penguru-squad-v${version}-${suffix}.dmg"
           rm -f "$dmg"
-          hdiutil create -volname "PenGuru Squad $version" -srcfolder dist/PenGuru.app -ov -format UDZO "$dmg"
+          stage="$RUNNER_TEMP/penguru-stage"
+          mount="$RUNNER_TEMP/penguru-dmg"
+          cleanup() { hdiutil detach "$mount" -force >/dev/null 2>&1 || true; rm -rf "$stage" "$mount"; }
+          trap cleanup EXIT
+          rm -rf "$stage" "$mount"
+          mkdir -p "$stage" "$mount"
+          cp -R dist/PenGuru.app "$stage/PenGuru.app"
+          cp dist/native/llama-LICENSE "$stage/LICENSE-llama.txt"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname "PenGuru Squad $version" -srcfolder "$stage" -ov -format UDZO "$dmg"
           hdiutil verify "$dmg"
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/penguru-dmg"
-            test -d "$RUNNER_TEMP/penguru-dmg/PenGuru.app"
-            codesign --verify --strict "$RUNNER_TEMP/penguru-dmg/PenGuru.app"
-            hdiutil detach "$RUNNER_TEMP/penguru-dmg"
-          fi
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
+          test -d "$mount/PenGuru.app"
+          test -L "$mount/Applications"
+          test "$(readlink "$mount/Applications")" = /Applications
+          test -s "$mount/LICENSE-llama.txt"
+          lipo "$mount/PenGuru.app/Contents/MacOS/PenGuru" -verify_arch "${{ matrix.arch }}"
+          codesign --verify --strict "$mount/PenGuru.app"
+          "$mount/PenGuru.app/Contents/MacOS/PenGuru" --check
+          hdiutil detach "$mount"
           cp "$dmg" "dist/mac-${suffix}.dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-mac-${{ matrix.arch }}-dmg
           path: dist/mac-*.dmg
           if-no-files-found: error
-      - name: Cross-build the iPhone app with the Apple SDK on the native ARM runner
-        if: matrix.arch == 'arm64'
-        run: |
-          set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
-          bash ios/build.sh
-          cp "dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa" dist/iphone-arm64-unsigned.ipa
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
-        if: matrix.arch == 'arm64'
-        with:
-          name: release-iphone-arm64-ipa
-          path: dist/iphone-arm64-unsigned.ipa
-          if-no-files-found: error
   integrity:
     name: Release Integrity
-    needs: [verify, android, linux_deb, linux_rpm, nuxel, windows, mac]
+    needs: [identity, verify, android, linux_deb, linux_rpm, nuxel, windows, mac, iphone]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
         with:
           persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # download-artifact@v4
         with:
           path: packages
           pattern: release-*
           merge-multiple: true
-      - name: Validate exact eleven-file release surface
+      - name: Collect, normalize and certify the exact eleven-file release surface
+        env:
+          VERSION: ${{ needs.identity.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          cd packages
-          version="$(tr -d '[:space:]' < ../VERSION)"
-          files=(
-            "penguru-squad-v${version}-android-arm64.apk"
-            "penguru-squad-v${version}-linux-x86_64.deb"
-            "penguru-squad-v${version}-linux-x86_64.rpm"
-            "penguru-squad-v${version}-nuxel-arm64.rpm"
-            "penguru-squad-v${version}-windows-x86_64.exe"
-            "penguru-squad-v${version}-mac-intel.dmg"
-            "penguru-squad-v${version}-mac-silicon.dmg"
-            "penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
-            "penguru-squad-v${version}-source.zip"
-          )
-          expected=$(printf '%s\n' "${files[@]}" | sort)
-          actual=$(find . -maxdepth 1 -type f -printf '%f\n' | sort)
-          test "$actual" = "$expected"
-          for file in "${files[@]}"; do
-            test -s "$file"
-            case "$file" in
-              *.apk|*.ipa|*.zip) unzip -tq "$file";;
-              *.deb) dpkg-deb --info "$file" >/dev/null; test "$(dpkg-deb -f "$file" Architecture)" = amd64;;
-              *.rpm) rpm -K --nosignature "$file";;
-              *.exe) file "$file" | grep -q 'PE32+';;
-              *.dmg) test "$(file "$file")" != *"Zip archive"*;;
-            esac
-          done
-          sha256sum "${files[@]}" > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
-          printf 'version=%s\n' "$version" >> BUILD.txt
-          cat "../docs/DEPENDENCIES-v${version}.txt" >> BUILD.txt
-          cat SHA256SUMS
+          test "v$VERSION" = "$(tr -d '[:space:]' < VERSION)"
+          python3 tools/release_manifest.py collect \
+            --packages packages \
+            --manifest tools/release-manifest.json \
+            --version "$VERSION" \
+            --source-sha "$SOURCE_SHA" \
+            --workflow-run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --dependencies "docs/DEPENDENCIES-v${VERSION}.txt" \
+            --out packages
+          python3 tools/release_manifest.py verify \
+            --dir packages \
+            --manifest tools/release-manifest.json \
+            --version "$VERSION" \
+            --source-sha "$SOURCE_SHA" \
+            --require-custom-files 11
+          ls -la packages
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: verified-checksums
+          name: verified-release
           path: |
+            packages/penguru-squad-v*.ipa
+            packages/penguru-squad-v*.apk
+            packages/penguru-squad-v*.deb
+            packages/penguru-squad-v*.rpm
+            packages/penguru-squad-v*.exe
+            packages/penguru-squad-v*.dmg
+            packages/penguru-squad-v*-source.zip
             packages/SHA256SUMS
             packages/BUILD.txt
           if-no-files-found: error
-  tag:
-    name: Tag
-    needs: integrity
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Publish verified v0.2.6'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Tag the verified source without rebuilding the payloads
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=v0.2.6
-          api="repos/$GITHUB_REPOSITORY"
-          version="$(gh api "$api/contents/VERSION?ref=$GITHUB_SHA" --jq .content | base64 -d)"
-          test "v$version" = "$tag"
-          if gh api "$api/git/ref/tags/$tag" --jq .object.sha >/dev/null 2>&1; then
-            test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          else
-            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
-            test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          fi
   release:
     name: Publish Release
-    needs: [integrity, tag]
+    needs: [identity, integrity]
     if: >-
       !cancelled() && needs.integrity.result == 'success' &&
-      (needs.tag.result == 'success' ||
-      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && startsWith(github.ref, 'refs/tags/v')))
+      needs.identity.outputs.should_release == 'true' &&
+      github.ref == format('refs/tags/{0}', needs.identity.outputs.tag)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    concurrency:
+      group: penguru-squad-release-${{ needs.identity.outputs.tag }}
+      cancel-in-progress: false
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # download-artifact@v4
         with:
+          name: verified-release
           path: packages
-          pattern: release-*
-          merge-multiple: true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # download-artifact@v4
-        with:
-          name: verified-checksums
-          path: packages
-      - name: Recheck exact payload and publish
+      - name: Publish or safely complete the exact verified release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.identity.outputs.version }}
+          TAG: ${{ needs.identity.outputs.tag }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            tag="v$version"
-          else
-            tag="$GITHUB_REF_NAME"
-          fi
-          test "$tag" = "v$version"
-          cd packages
-          sha256sum -c SHA256SUMS
-          files=()
-          while IFS= read -r file; do files+=("$file"); done < <(cut -c67- SHA256SUMS)
-          test "${#files[@]}" -eq 9
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists; preserving its published assets."
-          else
-            gh release create "$tag" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $tag" --prerelease --notes "Developer builds. Android uses a fresh debug certificate, iPhone IPA is unsigned and requires signing, Windows EXE is unsigned, macOS DMGs are ad hoc signed, and Nuxel RPM requires explicit activation. See README before installing."
-          fi
-          check="$(mktemp -d)"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$check"
-          cmp SHA256SUMS "$check/SHA256SUMS"
-          cmp BUILD.txt "$check/BUILD.txt"
-          (cd "$check" && sha256sum -c SHA256SUMS)
-          test "$(find "$check" -maxdepth 1 -type f | wc -l)" -eq 11
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
+          test "$TAG" = "v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          python3 tools/release_manifest.py publish \
+            --packages packages \
+            --manifest tools/release-manifest.json \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --source-sha "$GITHUB_SHA" \
+            --repository "$GITHUB_REPOSITORY"
   verify_published:
     name: Verify Published Release
-    needs: release
+    needs: [identity, release]
+    if: >-
+      !cancelled() && needs.release.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
         with:
           persist-credentials: false
-      - name: Download and reverify eleven published assets
+      - name: Download and reverify all eleven published assets
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.identity.outputs.version }}
+          TAG: ${{ needs.identity.outputs.tag }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
-          tag="v$version"
           check="$(mktemp -d)"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$check"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$check"
           test "$(find "$check" -maxdepth 1 -type f | wc -l)" -eq 11
-          (cd "$check" && sha256sum -c SHA256SUMS)
+          python3 tools/release_manifest.py verify \
+            --dir "$check" \
+            --manifest tools/release-manifest.json \
+            --version "$VERSION" \
+            --source-sha "$GITHUB_SHA" \
+            --require-custom-files 11
           grep -F "commit=$GITHUB_SHA" "$check/BUILD.txt"
-          grep -F "version=$version" "$check/BUILD.txt"
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha | grep -Fx "$GITHUB_SHA"
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
+          grep -F "version=$VERSION" "$check/BUILD.txt"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease

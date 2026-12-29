@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "payloads": [
+    {"platform": "android-arm64", "label": "Android ARM64 APK", "artifact": "release-android-arm64-apk", "filename": "penguru-squad-v{version}-android-arm64.apk", "format": "zip", "architecture": "arm64", "metadata": "aapt2:org.nuxel.penguru", "verify": ["zip_safe", "apk_manifest"]},
+    {"platform": "linux-x86_64-deb", "label": "Linux x86_64 DEB", "artifact": "release-linux-x86_64-deb", "filename": "penguru-squad-v{version}-linux-x86_64.deb", "format": "deb", "architecture": "amd64", "metadata": "dpkg-deb", "verify": ["deb_ar", "deb_control"]},
+    {"platform": "linux-x86_64-rpm", "label": "Linux x86_64 RPM", "artifact": "release-linux-x86_64-rpm", "filename": "penguru-squad-v{version}-linux-x86_64.rpm", "format": "rpm", "architecture": "x86_64", "metadata": "rpm", "verify": ["rpm_headers"]},
+    {"platform": "nuxel-arm64", "label": "Nuxel ARM64 RPM", "artifact": "release-nuxel-arm64-rpm", "filename": "penguru-squad-v{version}-nuxel-arm64.rpm", "format": "rpm", "architecture": "aarch64", "metadata": "rpm", "verify": ["rpm_headers"]},
+    {"platform": "windows-x86_64", "label": "Windows x86_64 EXE", "artifact": "release-windows-x86_64-exe", "filename": "penguru-squad-v{version}-windows-x86_64.exe", "format": "pe", "architecture": "AMD64", "metadata": "pe32+", "verify": ["pe_machine"]},
+    {"platform": "mac-intel", "label": "Mac Intel DMG", "artifact": "release-mac-x86_64-dmg", "filename": "penguru-squad-v{version}-mac-intel.dmg", "format": "dmg", "architecture": "x86_64", "metadata": "UDZO", "verify": ["dmg_udzo"]},
+    {"platform": "mac-silicon", "label": "Mac Silicon DMG", "artifact": "release-mac-arm64-dmg", "filename": "penguru-squad-v{version}-mac-silicon.dmg", "format": "dmg", "architecture": "arm64", "metadata": "UDZO", "verify": ["dmg_udzo"]},
+    {"platform": "iphone-arm64", "label": "iPhone ARM64 IPA", "artifact": "release-iphone-arm64-ipa", "filename": "penguru-squad-v{version}-iphone-arm64-unsigned.ipa", "format": "ipa", "architecture": "arm64", "metadata": "iphoneos", "verify": ["zip_safe", "ipa_payload"]},
+    {"platform": "source", "label": "Source ZIP", "artifact": "release-source", "filename": "penguru-squad-v{version}-source.zip", "format": "zip", "architecture": "source", "metadata": "git-archive", "verify": ["zip_safe", "source_prefix"]}
+  ],
+  "companions": [
+    {"filename": "SHA256SUMS", "kind": "checksums"},
+    {"filename": "BUILD.txt", "kind": "provenance"}
+  ]
+}
