@@ -18,8 +18,9 @@ assert 'CFBundleShortVersionString=version' in ios and 'CFBundleVersion=version'
 assert 'penguru-squad-${version}-iphone-arm64-unsigned.ipa' in ios
 for script in (linux, ios):
     assert "version=$(tr -d '[:space:]' < VERSION)" in script
-assert 'penguru-squad-v${version}.zip' in Path('.github/workflows/build.yml').read_text()
-assert 'penguru-squad-${version}-android-debug.apk' in Path('.github/workflows/build.yml').read_text()
+workflow = Path('.github/workflows/build.yml').read_text()
+assert 'penguru-squad-v${version}-source.zip' in workflow
+assert 'penguru-squad-v${version}-android-arm64.apk' in workflow
 if os.getenv('GITHUB_REF_TYPE') == 'tag':
     assert os.environ['GITHUB_REF_NAME'] == 'v'+version
 changed = set()

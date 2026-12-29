@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   verify:
+    name: Verify
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -42,6 +43,7 @@ jobs:
           path: dist/penguru-squad-v*.zip
           if-no-files-found: error
   android:
+    name: Android ARM64 APK
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -97,30 +99,72 @@ jobs:
           PY
           )
           grep -F "package: name='org.nuxel.penguru' versionCode='${version_code}' versionName='${version}'" badging.txt
-          cp dist/android/penguru-squad-debug.apk "dist/penguru-squad-${version}-android-debug.apk"
+          cp dist/android/penguru-squad-debug.apk "dist/penguru-squad-v${version}-android-arm64.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: release-android
-          path: dist/*.apk
+          name: release-android-arm64-apk
+          path: dist/penguru-squad-v${version}-android-arm64.apk
           if-no-files-found: error
-  linux:
+  linux_deb:
+    name: Linux x86_64 DEB
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y rpm rpm2cpio cpio
+      - run: sudo apt-get update && sudo apt-get install -y dpkg-dev
       - run: python3 portable/native/build.py
       - run: python3 tests/portable_inference.py
       - run: bash packaging/linux.sh deb
-      - run: bash packaging/linux.sh rpm
+      - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          deb="dist/penguru-squad-v${version}-linux-x86_64.deb"
+          pkg="dist/penguru-squad_${version}_amd64.deb"
+          cp "$pkg" "$deb"
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          test "$(dpkg-deb -f "$deb" Depends)" = "python3 (>= 3.10), xdg-utils"
+          dpkg-deb --extract "$deb" "$RUNNER_TEMP/deb-root"
+          test -x "$RUNNER_TEMP/deb-root/usr/bin/penguru-squad"
+          python3 -I "$RUNNER_TEMP/deb-root/usr/share/penguru-squad/desktop.py" --check
+          sudo dpkg -i "$deb"
+          penguru-squad --check
+          sudo dpkg --purge penguru-squad
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: release-linux
-          path: |
-            dist/*.deb
-            dist/*.rpm
+          name: release-linux-x86_64-deb
+          path: dist/penguru-squad-v${version}-linux-x86_64.deb
+          if-no-files-found: error
+  linux_rpm:
+    name: Linux x86_64 RPM
+    runs-on: ubuntu-24.04
+    container: fedora:42
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
+      - run: sudo dnf install -y python3 python3-pip git cmake make gcc-c++ rpm-build rpm-sign dpkg-dev coreutils
+      - run: dnf install -y python3-xdg-utils || true
+      - run: python3 portable/native/build.py
+      - run: python3 tests/portable_inference.py
+      - run: bash packaging/linux.sh rpm
+      - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          rpm="dist/penguru-squad-v${version}-linux-x86_64.rpm"
+          pkg="dist/penguru-squad-${version}-1.x86_64.rpm"
+          cp "$pkg" "$rpm"
+          test "$(rpm -qp --qf '%{ARCH}' "$rpm")" = x86_64
+          test "$(rpm -qp --qf '%{VERSION}' "$rpm")" = "$version"
+          dnf install -y "$rpm"
+          penguru-squad --check
+          dnf remove -y penguru-squad
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
+        with:
+          name: release-linux-x86_64-rpm
+          path: dist/penguru-squad-v${version}-linux-x86_64.rpm
           if-no-files-found: error
   nuxel:
+    name: Nuxel ARM64 RPM
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 100
     steps:
@@ -143,12 +187,17 @@ jobs:
           test "$exit_code" = 2
           grep -F '"invalid_job"' worker.log
       - run: bash packaging/linux.sh nuxel
+      - run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          cp "dist/penguru-squad-nuxel-${version}-1.aarch64.rpm" "dist/penguru-squad-v${version}-nuxel-arm64.rpm"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: release-nuxel
-          path: dist/*nuxel*.rpm
+          name: release-nuxel-arm64-rpm
+          path: dist/penguru-squad-v${version}-nuxel-arm64.rpm
           if-no-files-found: error
   windows:
+    name: Windows x86_64 EXE
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -170,17 +219,14 @@ jobs:
           if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Expected AMD64 PE" }
           $p = Start-Process -FilePath ".\dist\PenGuru.exe" -ArgumentList "--check" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Windows self-check failed" }
-          Copy-Item dist/PenGuru.exe "dist/PenGuru-${version}.exe"
-          $staging = Join-Path $env:RUNNER_TEMP 'penguru-windows'
-          New-Item -ItemType Directory -Force -Path $staging | Out-Null
-          Copy-Item "dist/PenGuru-${version}.exe",LICENSE,dist/native/llama-LICENSE -Destination $staging
-          Compress-Archive -Path (Join-Path $staging '*') -DestinationPath "dist/penguru-squad-${version}-windows-x86_64.zip"
+          Copy-Item dist/PenGuru.exe "dist/penguru-squad-v${version}-windows-x86_64.exe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: release-windows
-          path: dist/*.zip
+          name: release-windows-x86_64-exe
+          path: dist/penguru-squad-v${version}-windows-x86_64.exe
           if-no-files-found: error
   mac:
+    name: Mac ${{ matrix.arch }} DMG
     strategy:
       fail-fast: false
       matrix:
@@ -216,11 +262,15 @@ jobs:
           codesign --force --sign - dist/PenGuru.app
           codesign --verify --strict dist/PenGuru.app
           dist/PenGuru.app/Contents/MacOS/PenGuru --check
-          ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-${version}-macos-${{ matrix.arch }}.zip"
+          if [[ "${{ matrix.arch }}" == x86_64 ]]; then suffix=mac-intel; else suffix=mac-silicon; fi
+          dmg="dist/penguru-squad-v${version}-${suffix}.dmg"
+          rm -f "$dmg"
+          hdiutil create -volname "PenGuru Squad $version" -srcfolder dist/PenGuru.app -ov -format UDZO "$dmg"
+          hdiutil verify "$dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: release-mac-${{ matrix.arch }}
-          path: dist/*.zip
+          name: release-mac-${{ matrix.arch }}-dmg
+          path: dist/penguru-squad-v${version}-*.dmg
           if-no-files-found: error
       - name: Cross-build the iPhone app with the Apple SDK on the native ARM runner
         if: matrix.arch == 'arm64'
@@ -228,11 +278,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         if: matrix.arch == 'arm64'
         with:
-          name: release-iphone
-          path: dist/*.ipa
+          name: release-iphone-arm64-ipa
+          path: dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa
           if-no-files-found: error
   integrity:
-    needs: [verify, android, linux, nuxel, windows, mac]
+    name: Release Integrity
+    needs: [verify, android, linux_deb, linux_rpm, nuxel, windows, mac]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
@@ -243,25 +294,34 @@ jobs:
           path: packages
           pattern: release-*
           merge-multiple: true
-      - name: Validate nine release files
+      - name: Validate exact eleven-file release surface
         run: |
           set -euo pipefail
           cd packages
           version="$(tr -d '[:space:]' < ../VERSION)"
           files=(
-            "penguru-squad-v${version}.zip"
-            "penguru-squad_${version}_amd64.deb"
-            "penguru-squad-${version}-1.x86_64.rpm"
-            "penguru-squad-nuxel-${version}-1.aarch64.rpm"
-            "penguru-squad-${version}-windows-x86_64.zip"
-            "penguru-squad-${version}-macos-x86_64.zip"
-            "penguru-squad-${version}-macos-arm64.zip"
-            "penguru-squad-${version}-android-debug.apk"
-            "penguru-squad-${version}-iphone-arm64-unsigned.ipa"
+            "penguru-squad-v${version}-android-arm64.apk"
+            "penguru-squad-v${version}-linux-x86_64.deb"
+            "penguru-squad-v${version}-linux-x86_64.rpm"
+            "penguru-squad-v${version}-nuxel-arm64.rpm"
+            "penguru-squad-v${version}-windows-x86_64.exe"
+            "penguru-squad-v${version}-mac-intel.dmg"
+            "penguru-squad-v${version}-mac-silicon.dmg"
+            "penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
+            "penguru-squad-v${version}-source.zip"
           )
+          expected=$(printf '%s\n' "${files[@]}" | sort)
+          actual=$(find . -maxdepth 1 -type f -printf '%f\n' | sort)
+          test "$actual" = "$expected"
           for file in "${files[@]}"; do
             test -s "$file"
-            case "$file" in *.zip|*.ipa|*.apk) unzip -tq "$file";; esac
+            case "$file" in
+              *.apk|*.ipa|*.zip) unzip -tq "$file";;
+              *.deb) dpkg-deb --info "$file" >/dev/null; test "$(dpkg-deb -f "$file" Architecture)" = amd64;;
+              *.rpm) rpm -K --nosignature "$file";;
+              *.exe) file "$file" | grep -q 'PE32+';;
+              *.dmg) test "$(file "$file")" != *"Zip archive"*;;
+            esac
           done
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -277,10 +337,11 @@ jobs:
             packages/BUILD.txt
           if-no-files-found: error
   tag:
+    name: Tag
     needs: integrity
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Publish verified v0.2.5'
+      github.event.head_commit.message == 'Publish verified v0.2.6'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -290,7 +351,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.5
+          tag=v0.2.6
           api="repos/$GITHUB_REPOSITORY"
           version="$(gh api "$api/contents/VERSION?ref=$GITHUB_SHA" --jq .content | base64 -d)"
           test "v$version" = "$tag"
@@ -301,6 +362,7 @@ jobs:
             test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           fi
   release:
+    name: Publish Release
     needs: [integrity, tag]
     if: >-
       !cancelled() && needs.integrity.result == 'success' &&
@@ -343,7 +405,7 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; preserving its published assets."
           else
-            gh release create "$tag" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $tag" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."
+            gh release create "$tag" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $tag" --prerelease --notes "Developer builds. Android uses a fresh debug certificate, iPhone IPA is unsigned and requires signing, Windows EXE is unsigned, macOS DMGs are ad hoc signed, and Nuxel RPM requires explicit activation. See README before installing."
           fi
           check="$(mktemp -d)"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$check"
@@ -351,4 +413,29 @@ jobs:
           cmp BUILD.txt "$check/BUILD.txt"
           (cd "$check" && sha256sum -c SHA256SUMS)
           test "$(find "$check" -maxdepth 1 -type f | wc -l)" -eq 11
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
+  verify_published:
+    name: Verify Published Release
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and reverify eleven published assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          tag="v$version"
+          check="$(mktemp -d)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$check"
+          test "$(find "$check" -maxdepth 1 -type f | wc -l)" -eq 11
+          (cd "$check" && sha256sum -c SHA256SUMS)
+          grep -F "commit=$GITHUB_SHA" "$check/BUILD.txt"
+          grep -F "version=$version" "$check/BUILD.txt"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha | grep -Fx "$GITHUB_SHA"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
