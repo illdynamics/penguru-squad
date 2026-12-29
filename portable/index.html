@@ -16,8 +16,13 @@ form{position:sticky;bottom:0;background:#0b1524;padding:8px 0 16px}textarea{wid
 <body><main>
 <header><img alt="" src="data:image/png;base64,ICON_DATA"><div><h1>PenGuru Squad</h1><small>Local assistant · APP_VERSION</small></div></header>
 <section><select id="mode" aria-label="Assistant"><option value="squad">Squad · auto</option><option value="chatbird">ChatBird</option><option value="codebird">CodeBird</option></select>
-<select id="engine" aria-label="Engine"><option value="rules">Built-in rules</option><option id="neural" value="model">Local llama-server</option></select>
+<select id="engine" aria-label="Engine"><option value="rules">Built-in rules</option><option id="neural" value="model">Local llama-server</option><option value="small">SmolLM2 · GGUF</option><option value="pair">ChatBird / CodeBird · GGUF</option></select>
 <label><input type="checkbox" id="talk"> Read aloud</label></section>
+<details><summary>Model library · verified GGUF</summary>
+<p>Choose a model and import its exact file from the release guide. Files stay on this device. Choose the corresponding engine above after import.</p>
+<section><select id="slot" aria-label="Model to import"><option value="small">SmolLM2 · 105 MB</option><option>ChatBird</option><option>CodeBird</option></select>
+<input type="file" id="ggufFile" hidden><button id="import">Import GGUF</button></section>
+<small role="status" id="modelStatus"></small></details>
 <details open><summary>Beak · local voice</summary>
 <section><button id="listen" aria-pressed="false">Listen</button>
 <label><input id="handsfree" type="checkbox"> Hands-free · auto-send after “PenGuru”</label></section>
@@ -36,6 +41,10 @@ const el=id=>document.getElementById(id);
 const apple=window.webkit?.messageHandlers?.generate;
 if(apple)el('neural').textContent='Apple on-device model';
 function info(){
+ if(['small','pair'].includes(el('engine').value)){
+   el('status').textContent='Local llama.cpp · import '+(el('engine').value==='small'?'SmolLM2':'both role models')+' first · 2,048 token context';
+   return;
+ }
  el('status').textContent=el('engine').value==='rules'?'Offline patterns and code examples · no neural model loaded':apple?'Requires Apple Intelligence and a supported device':'ChatBird uses 127.0.0.1:8081 · CodeBird uses 127.0.0.1:8082';
 }
 el('engine').onchange=info;info();
@@ -46,7 +55,10 @@ function message(name,value,mine=false){
 }
 let pending=null;
 /*VOICE*/
-function stop(){disarm();playback=null;if(pending && apple)window.webkit.messageHandlers.cancel.postMessage('stop').catch(()=>{});pending?.abort();pending=null;el('send').disabled=false;window.speechSynthesis?.cancel();info()}
+/*LIBRARY*/
+function stop(){disarm();
+ if(pending?.ticket && !apple)fetch('cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:pending.ticket})}).catch(()=>{});
+ playback=null;if(pending && apple)window.webkit.messageHandlers.cancel.postMessage('stop').catch(()=>{});pending?.abort();pending=null;el('send').disabled=false;window.speechSynthesis?.cancel();info()}
 el('stop').onclick=stop;
 el('clear').onclick=()=>{stop();el('history').replaceChildren();el('prompt').value=''};
 document.querySelector('form').onsubmit=async ev=>{
@@ -55,9 +67,11 @@ document.querySelector('form').onsubmit=async ev=>{
  if(capture)disarm();
  if(playback){playback=null;window.speechSynthesis?.cancel()}
  const turn=routeTurn(input,el('mode').value);
- const model=el('engine').value==='model';
+ const model=el('engine').value!=='rules';
+ turn.engine=el('engine').value;
+ turn.ticket=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
  message('You',input,true);el('prompt').value='';
- const token=new AbortController();pending=token;el('send').disabled=true;
+ const token=new AbortController();token.ticket=turn.ticket;pending=token;el('send').disabled=true;
  el('status').textContent='Processing locally…';
  try{
  let answer;

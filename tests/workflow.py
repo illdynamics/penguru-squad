@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / 'VERSION').write_text(version)
     (root/'docs').mkdir()
-    inventory = Path('docs/DEPENDENCIES-v0.2.5.txt')
+    inventory = Path('docs/DEPENDENCIES-v0.2.6.txt')
     (root/inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()

@@ -7,6 +7,7 @@ import FoundationModels
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     var window: UIWindow?
+    private let models = LocalModels()
     private let mic = LocalVoice()
     private var generation: Task<Void, Never>?
     func applicationDidEnterBackground(_ application: UIApplication) { mic.stop() }
@@ -15,7 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "generate")
-        for name in ["microphone", "shareText", "cancel"] {
+        for name in ["microphone", "shareText", "cancel", "importModel"] {
             config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: name)
         }
         let browser = WKWebView(frame: .zero, configuration: config)
@@ -46,7 +47,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
             else { replyHandler(nil, "Invalid microphone command") }
             return
         }
-        if message.name == "cancel" { generation?.cancel(); replyHandler(true, nil); return }
+        if message.name == "importModel", let key = message.body as? String,
+           let owner = window?.rootViewController {
+            models.pick(key, owner, replyHandler)
+            return
+        }
+        if message.name == "cancel" { models.cancel(); generation?.cancel(); replyHandler(true, nil); return }
         if message.name == "shareText", let text = message.body as? String,
            let controller = window?.rootViewController {
             let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
@@ -60,6 +66,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
               let text = fields["text"], !text.isEmpty, text.count <= 8000,
               let bird = fields["bird"], ["ChatBird","CodeBird"].contains(bird), !running else {
             replyHandler(nil, "Busy or invalid message"); return
+        }
+        if let engine = fields["engine"], engine == "small" || engine == "pair" {
+            models.generate(engine == "small" ? "small" : bird, text, replyHandler)
+            return
         }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), case .available = SystemLanguageModel.default.availability {

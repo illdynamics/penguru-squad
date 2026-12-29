@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+
+- Added verified local GGUF imports and an embedded CPU llama.cpp engine on desktop and iPhone.
+
 ## 0.2.5
 
 - Added foreground local speech, wake-gated hands-free turns, speech controls and export on supported portable clients.

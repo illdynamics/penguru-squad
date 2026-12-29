@@ -15,6 +15,11 @@ case "$kind" in
     python3 portable/build.py
     mkdir -p "$root/usr/share/penguru-squad" "$root/usr/share/icons/hicolor/192x192/apps"
     install -Dm644 portable/desktop.py "$root/usr/share/penguru-squad/desktop.py"
+    install -Dm644 portable/models.py "$root/usr/share/penguru-squad/models.py"
+    if [[ -f dist/native/libpenguru.so || ${GITHUB_ACTIONS:-} == true ]]; then
+      install -Dm755 dist/native/libpenguru.so "$root/usr/share/penguru-squad/libpenguru.so"
+      install -Dm644 dist/native/llama-LICENSE "$root/usr/share/licenses/$name/llama-LICENSE"
+    fi
     install -Dm644 dist/portable.html "$root/usr/share/penguru-squad/portable.html"
     install -Dm644 pwa/nuxel-apps/penguru/icons/penguru-192.png "$root/usr/share/icons/hicolor/192x192/apps/penguru-squad.png"
     mkdir -p "$root/usr/bin" "$root/usr/share/applications"

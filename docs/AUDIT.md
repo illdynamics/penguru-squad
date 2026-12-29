@@ -1,6 +1,6 @@
-# PenGuru Squad 0.2.5
+# PenGuru Squad 0.2.6
 
-[Current scope](SOLIDNESS-CERTIFICATION-v0.2.5.md) · [Platform differences](RELEASE-v0.2.5.md)
+[Current scope](SOLIDNESS-CERTIFICATION-v0.2.6.md) · [Platform differences](RELEASE-v0.2.6.md)
 
 ## Historical audit
 

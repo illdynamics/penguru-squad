@@ -1,6 +1,10 @@
 """Local browser front end. Only a same-origin page may contact the two local workers."""
 import http.client, http.server, json, secrets, sys, threading, time, webbrowser
 from pathlib import Path
+# Isolated Linux launcher uses -I. Import only the packaged sibling module.
+if not getattr(sys, 'frozen', False):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+import models
 
 class Handler(http.server.BaseHTTPRequestHandler):
     timeout = 10
@@ -27,18 +31,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.server.touched=time.monotonic()
         self.reply(200,self.server.page,'text/html; charset=utf-8')
     def do_POST(self):
-        if (not self.allowed('generate') or self.headers.get_all('Origin')!=['http://'+self.server.host]
-                or self.headers.get_content_type()!='application/json'):
+        upload = next((k for k in models.MODELS if self.allowed('import/'+k)),None)
+        if (not (self.allowed('generate') or self.allowed('cancel') or upload) or self.headers.get_all('Origin')!=['http://'+self.server.host]
+                or self.headers.get_content_type()!=('application/octet-stream' if upload else 'application/json')):
             return self.send_error(403)
         try:
             lengths = self.headers.get_all('Content-Length', [])
             if 'Transfer-Encoding' in self.headers or len(lengths) != 1 or not lengths[0].isdigit():
                 raise ValueError()
             n=int(lengths[0])
+            if upload:
+                models.install(upload,n,self.rfile)
+                return self.reply(200,b'{"ok":true}')
             if not 0<n<=65536:raise ValueError()
             raw = self.rfile.read(n)
             if len(raw) != n: raise ValueError()
             data=json.loads(raw)
+            if not isinstance(data,dict): raise ValueError()
+            ticket = data.get('ticket')
+            if self.allowed('cancel'):
+                if not isinstance(ticket,str) or not ticket: raise ValueError()
+                models.cancel(ticket)
+                return self.reply(200,b'{"ok":true}')
             bird=data['bird']
             port={'ChatBird':8081,'CodeBird':8082}[bird]
             prompt=data['text']
@@ -99,6 +113,9 @@ if __name__=='__main__':
         url='http://'+srv.host+srv.prefix
         if '--check' in sys.argv:
             assert b'PenGuru Squad' in srv.page
+            if getattr(sys,'frozen',False) or models.LIB.exists():
+                import ctypes
+                assert ctypes.CDLL(str(models.LIB)).pg_generate(None,None,0,None,0)==-1
             sys.exit(0)
         threading.Timer(.3,webbrowser.open,args=[url]).start()
         srv.timeout=2

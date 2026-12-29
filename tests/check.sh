@@ -22,6 +22,7 @@ python3 tests/voice.py
 python3 tests/background.py
 python3 portable/build.py
 python3 tests/portable.py
+python3 tests/portable_models.py
 node tests/portable.mjs
 node tests/handsfree.mjs
 python3 tests/bridge.py

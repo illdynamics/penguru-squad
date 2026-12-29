@@ -3,13 +3,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(tr -d '[:space:]' < VERSION)
 python3 portable/build.py
+python3 portable/native/build.py --ios
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 app="$work/Payload/PenGuru.app"
 mkdir -p "$app"
+cp dist/native/llama-LICENSE "$app/"
 cp dist/portable.html "$app/"
 sdk=$(xcrun --sdk iphoneos --show-sdk-path)
-xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -sdk "$sdk" -target arm64-apple-ios16.0 -module-name PenGuru ios/PenGuru.swift ios/Voice.swift -o "$app/PenGuru"
+xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -sdk "$sdk" -target arm64-apple-ios16.0 -module-name PenGuru ios/PenGuru.swift ios/Voice.swift ios/Models.swift -import-objc-header portable/native/engine.h dist/native/libpenguru.a -lc++ -o "$app/PenGuru"
 python3 - "$app" "$version" <<'PY'
 import plistlib,sys
 from pathlib import Path

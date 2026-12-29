@@ -31,5 +31,5 @@ out = root/'dist'
 out.mkdir(exist_ok=True)
 page = (read(here/'index.html').replace('ICON_DATA', icon)
         .replace('APP_VERSION', read(root/'VERSION').strip())
-        .replace('/*ROUTER*/', router).replace('/*VOICE*/', read(here/'voice.js')))
+        .replace('/*ROUTER*/', router).replace('/*LIBRARY*/', read(here/'library.js')).replace('/*VOICE*/', read(here/'voice.js')))
 (out/'portable.html').write_text(page, encoding='utf-8')
