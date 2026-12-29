@@ -56,6 +56,15 @@ def install(key, length, stream, cancelled=None):
                 os.fsync(f.fileno())
             if cancelled and cancelled.is_set(): raise ValueError("Cancelled")
             os.replace(temp, path(key))
+            try:
+                directory = os.open(ROOT, os.O_RDONLY)
+            except OSError:
+                directory = None
+            if directory is not None:
+                try:
+                    os.fsync(directory)
+                finally:
+                    os.close(directory)
     finally:
         lock.release()
 

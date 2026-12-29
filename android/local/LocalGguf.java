@@ -95,6 +95,7 @@ public final class LocalGguf {
 
     @JavascriptInterface public synchronized String start(String id, String route, String prompt, boolean small) {
         if (closed || !available()) return "ARM64 worker unavailable";
+        if (busy.get() && current.isEmpty()) return "Worker or import busy";
         if (!("CHAT".equals(route) || "CODE".equals(route)) || prompt == null || prompt.trim().isEmpty()
             || prompt.length()>8000 || id == null || id.length()>100) return "Invalid request";
         int slot = small ? 0 : ("CHAT".equals(route) ? 1 : 2);

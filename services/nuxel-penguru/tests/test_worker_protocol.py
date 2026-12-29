@@ -93,6 +93,24 @@ class WorkerProtocolTests(unittest.TestCase):
                 events = list(rt._generation_events({"options":{"max_tokens":4}}, {"architecture":"llama"}, 0))
                 self.assertEqual([e["event"] for e in events], ["loaded","token",expected])
 
+
+    def test_duplicate_and_late_events_are_rejected(self):
+        rt = LlamaCppRuntime(runner=False)
+        loaded = {"event": "loaded", "architecture": "llama"}
+        token = {"event": "token", "text": "OK"}
+        done = {"event": "done", "generated_tokens": 1, "result": "ok"}
+        cases = [
+            ([loaded, loaded, token, done], "worker_protocol_error"),
+            ([loaded, token, done, {"event": "token", "text": "late"}], "worker_protocol_error"),
+            ([loaded, token, {"event": "done", "generated_tokens": 1, "result": "ok"}, {"event": "done"}], "worker_protocol_error"),
+        ]
+        for stream, expected in cases:
+            with self.subTest(stream=stream), patch.object(rt, "_run_job", return_value=stream):
+                events = list(rt._generation_events({"options": {"max_tokens": 4}},
+                                                    {"architecture": "llama"}, 0))
+                self.assertEqual(events[-1]["event"], "error")
+                self.assertEqual(events[-1]["code"], expected)
+
     def test_worker_cancel_is_terminal_and_cleans_up(self):
         rt = LlamaCppRuntime(runner=False)
         job = {"options": {"max_tokens": 4}, "request_id": "race"}

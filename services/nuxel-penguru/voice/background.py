@@ -115,21 +115,42 @@ def turn():
 def main():
     if os.getuid() == 0:
         raise SystemExit("Run under the audio owner's user manager")
-    lock = os.open(Path(os.environ["XDG_RUNTIME_DIR"], "penguru-listen.lock"),
-                   os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    if not runtime.is_dir():
+        raise SystemExit("XDG_RUNTIME_DIR is unavailable")
+    lock = os.open(runtime / "penguru-listen.lock",
+                   os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # Publish a private, owner-scoped session marker so the user manager and
+    # the UI can show that the explicitly authorized listener is alive. The
+    # grant itself stays in the systemd credential directory, never here.
+    marker = runtime / "penguru-listen.session"
+    try:
+        marker.write_text(json.dumps({"pid": os.getpid(), "started": time.time(),
+                                      "state": "listening"}), encoding="utf-8")
+        os.chmod(marker, 0o600)
+    except OSError:
+        marker = None
     delay = 1
-    while True:
-        try:
-            if not turn():
+    try:
+        while True:
+            try:
+                if not turn():
+                    break
+                delay = 1
+            except PermissionError:
                 break
-            delay = 1
-        except PermissionError:
-            break
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError, http.client.HTTPException):
-            state("Audio or service unavailable · microphone closed")
-            time.sleep(delay)
-            delay = min(delay * 2, 30)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError, http.client.HTTPException):
+                state("Audio or service unavailable · microphone closed")
+                time.sleep(delay)
+                delay = min(delay * 2, 30)
+    finally:
+        if marker is not None:
+            try:
+                marker.unlink()
+            except OSError:
+                pass
+        os.close(lock)
     state("Stopped")
 
 
