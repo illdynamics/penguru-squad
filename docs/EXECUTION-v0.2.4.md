@@ -41,3 +41,9 @@ in 11 seconds. Java and DEB checks took 1 second each. Recovery, workflow,
 compiled APK verification and Python warning checks each took under a second
 at shell timer resolution. All seven commands exited 0. The host cannot start
 a user systemd session. Next inspect hosted Android and complete release docs.
+
+0419ca9 added the listener and integrity changes in run 52585723887.
+The final release request uses the exact message documented in the README.
+Gate order is main builds, integrity, immutable tag, tagged dispatch, rebuild,
+integrity, prerelease and download comparison. BUILD.txt records the exact
+published commit and run. A queued job is never counted as a pass.

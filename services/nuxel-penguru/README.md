@@ -118,3 +118,26 @@ The canonical mutable Beak config is `/var/lib/nuxel-penguru/beak.json` (owner `
 Model downloads in Beak are staged under `/var/lib/nuxel-penguru/beak/staging`; staging SHA-256 receipts record **observed, untrusted** hashes. Staging never enables executable inference. Compare with an independently sourced immutable signed manifest, review licenses, compile and validate the respective ARM64 runtimes, then explicitly provision to `beak/approved` before enabling Qwen/Piper. Never treat an unsigned staged file as Model Store READY.
 
 **ONNX distinction:** `onnxruntime` is used by MiniLM; `onnxruntime-genai` would require separate exported GenAI models and is not a usable alternative for the selected ChatBird/CodeBird GGUF files. Use Auto with llama.cpp.
+
+## Background voice session
+
+The RPM includes an optional user unit. It has no boot activation. Enable PenGuru and continuous listening in Beak, install a verified ASR package and choose its backend. Use an audio-capable graphical session with alsa-utils and user systemd with LoadCredential support. Finish any browser hands-free session first. The listener needs a current launcher-issued grant for org.nuxel.PenGuru. Never substitute a device-wide token. If your launcher cannot supply a grant, use the foreground controls.
+
+Run these commands as the audio session owner. The prompt accepts a short-lived launcher credential without putting it on the command line.
+
+```bash
+install -Dm644 /usr/share/penguru-squad-nuxel/services/nuxel-penguru/voice/penguru-listen.service "$HOME/.config/systemd/user/penguru-listen.service"
+systemctl --user daemon-reload
+(umask 077; systemd-ask-password 'PenGuru launcher grant' > "$XDG_RUNTIME_DIR/penguru-launcher.token")
+systemctl --user start penguru-listen
+systemctl --user status penguru-listen
+```
+
+The status line reports listening, recognition, processing or playback. The session takes five-second mono samples and ignores quiet windows. Each command must start with “Penguru”. Use “Penguru code …” or “Penguru chat …” to choose a role. Say “Penguru stop” or use the immediate stop command below. Disabling continuous listening is checked at capture boundaries. The bridge sees the audio only after consent is rechecked. Playback blocks rearming. The service retries device failures with a delay of up to 30 seconds.
+
+```bash
+systemctl --user stop penguru-listen
+rm -f "$XDG_RUNTIME_DIR/penguru-launcher.token"
+```
+
+A per-user lock prevents duplicate background services. The browser recorder is a separate client. Avoid simultaneous sessions. Restart manually after grant expiry. Suspend, device reconnection, acoustic echo and battery use require handset testing.

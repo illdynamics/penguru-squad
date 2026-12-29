@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.2.4
+
+- Added an ARM64 Android GGUF worker and verified private imports alongside the recovered app.
+- Enforced generation completion and token counts on the production path.
+- Added the optional Nuxel user microphone service, storage synchronization and download/removal locking.
+- Extended endurance and emulator tests, pinned build inputs and added release download checks.
+- Added the supplied logo and CI and repository-view badges.
+
+See [release notes](docs/RELEASE-v0.2.4.md) and [qualification](docs/SOLIDNESS-CERTIFICATION-v0.2.4.md).
+
+## 0.2.3
+
+The [integration baseline](docs/RELEASE-v0.2.3.md) introduced native architecture checks, queue recovery and a separate integrity gate. Historical evidence is preserved in the [original report](docs/SOLIDNESS-CERTIFICATION-v0.2.3.md).

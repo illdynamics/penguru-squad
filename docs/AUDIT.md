@@ -1,4 +1,10 @@
-# PenGuru Squad 0.2.2 candidate review
+# PenGuru Squad 0.2.4 audit
+
+[Current qualification results](SOLIDNESS-CERTIFICATION-v0.2.4.md) · [Release and upgrade guide](RELEASE-v0.2.4.md) · [Execution ledger](EXECUTION-v0.2.4.md)
+
+The native worker produced real tokens from a hash-verified model on Linux x86_64. The Android worker was cross-compiled for ARM64 and packaged into a debug APK. Physical-device and sustained battery tests remain open. The older review below records an earlier scope and scoring method.
+
+## Historical 0.2.2 candidate review
 
 These are engineering judgments about the evidence available, not percentages of passing tests. Recovery fidelity scores 96/100. Cross-platform release readiness scores 58/100. The first measures preservation of the historical app. The second weighs reproducible builds, installation, signing, inference and device evidence. A workflow alone earns partial credit.
 

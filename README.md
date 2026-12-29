@@ -7,14 +7,14 @@
 
 # PenGuru Squad 0.2.4
 
-**Developer candidate** · [Execution ledger](docs/EXECUTION-v0.2.4.md)
+**Developer build** · [Release notes](docs/RELEASE-v0.2.4.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.4.md) · [Execution ledger](docs/EXECUTION-v0.2.4.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
 
 | Target | Output | Inference |
 | --- | --- | --- |
-| Android API 26+ | Debug APK, arm64-v8a and x86_64 | Original rule-based local responses, optional Nuxel connection and native speech |
+| Android API 26+ | Debug APK, arm64-v8a and x86_64 | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
 | Nuxel on Fedora ARM64 | Separate aarch64 RPM | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
 | Debian / Ubuntu x86_64 | DEB | Local rules or two local llama-server instances |
 | Fedora x86_64 | RPM | Same desktop client |
@@ -22,7 +22,7 @@ PenGuru routes local requests between ChatBird and CodeBird. This export include
 | macOS Intel and Apple Silicon | Separate .app ZIPs | Same desktop client |
 | iPhone ARM64 | Unsigned IPA | Local rules or Apple’s on-device model on supported systems |
 
-Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See [the port and verification report](docs/PORT-v0.2.md) for what has actually run.
+Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.4.txt).
 
 ## Build and release
 
@@ -30,18 +30,7 @@ Model weights, account credentials and signing keys are excluded. The build jobs
 
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
-The [workflow](.github/workflows/build.yml) builds on main pushes, pull requests, manual dispatch and version tag pushes. Manual dispatch produces artifacts only. A matching tag push creates a GitHub prerelease with checksums after every job succeeds. The release job needs contents write access. Other jobs use read access. Example for an empty remote, after reviewing the files:
-
-```sh
-git init -b main
-git add .
-git commit -m "PenGuru Squad v0.2.4"
-git remote add origin https://github.com/illdynamics/penguru-squad.git
-git push -u origin main
-# After the main build passes, publish a prerelease with:
-git tag v0.2.4
-git push origin v0.2.4
-```
+The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.4` requests the v0.2.4 tag. That job checks VERSION, creates a new tag without moving any existing tag and dispatches the same build at the tag. The tag publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
 
@@ -60,15 +49,20 @@ python tests/browser.py
 
 ## Android
 
-The original 0.9.11-beta APK is under android/reference. The v0.2.4 build compiles all 11 Java files with javac and D8. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
+The original 0.9.11-beta APK is under android/reference. The build compiles generated copies of the 11 recovered Java classes plus LocalGguf. The integration points are in android/local/stage.py. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
 
 ```sh
-sdkmanager "platforms;android-35" "build-tools;35.0.0"
+# Linux host with CMake, Git, make, JDK 17, zip and Android command-line tools
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+bash android/local/build.sh "$HOME/penguru-llama-source"
 bash android/penguru-squad/scripts/build-apk.sh
 python3 tests/android.py dist/android/penguru-squad-debug.apk
 ```
 
 Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10204 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
+
+On an ARM64 phone choose **On this phone** in Connection, then **Import verified GGUF**. Pick a [supported model](docs/RELEASE-v0.2.4.md#android-models) and wait for verification. Select SmolLM2 for both roles or import both larger files for separate ChatBird and CodeBird generation. Built-in rules remain the default. ASK and SYSTEM still use deterministic handling. The optional Nuxel connection is independent.
 
 ## Nuxel ARM64
 
@@ -86,7 +80,7 @@ penguru-nuxel-apply
 
 3. Save the printed receipt. The installer copies runtime files to a dedicated directory, merges Settings and the registry, and restarts the HTTP bridge. Existing manifests, keys and models are preserved. Check them if they differ from the packaged revisions. See [service instructions](services/nuxel-penguru/README.md) for a source-only install using existing runtime libraries. To roll back, use the receipt with the staged services/nuxel-penguru/tools/rollback-device.py before removing the RPM.
 4. Launch through Nuxel, enable PenGuru, review licenses and install the four core packages (about 5.66 GB plus a 1 GiB reserve). Choose Whisper tiny.en in Beak settings for the included speech runtime. The historical default Qwen ASR requires a separate provisioned backend. For Piper, install an approved voice with its configuration and the binary at the paths in services/nuxel-penguru/voice/tts.py.
-5. For hands-free use, enable continuous listening in Beak, then explicitly start a session. Say “Penguru code …” or “Penguru chat …” each turn. The microphone closes during processing and talkback. Say “Penguru stop”, tap End, or hide the app to finish. Captures are limited to ten seconds. Background listening remains specific to Android.
+5. For hands-free use, enable continuous listening in Beak, then explicitly start a session. Say “Penguru code …” or “Penguru chat …” each turn. The microphone closes during processing and talkback. Say “Penguru stop”, tap End, or hide the app to finish. Captures are limited to ten seconds. For a separate opt-in background session, see the [Nuxel user service](services/nuxel-penguru/README.md#background-voice-session).
 
 ## Desktop and iPhone
 
