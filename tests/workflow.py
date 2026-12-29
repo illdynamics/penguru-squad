@@ -271,9 +271,7 @@ with tempfile.TemporaryDirectory() as tmp:
         b'MZ' + b'\x00' * 58 + struct.pack('<I', 0x40) + b'PE\x00\x00' +
         struct.pack('<H', 0x8664) + b'\x00' * 32)
     for suffix in ('mac-intel.dmg', 'mac-silicon.dmg'):
-        dmg = bytearray(2048)
-        dmg[1024:1026] = b'H+'
-        (packages / suffix).write_bytes(bytes(dmg))
+        (packages / suffix).write_bytes(b'koly' + b'\x00' * 1000 + b'koly' + b'\x00' * 508)
     (packages / 'source.zip').write_bytes(source_bytes())
     # iphone-arm64-unsigned.ipa deliberately missing
     try:

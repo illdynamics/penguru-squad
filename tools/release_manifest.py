@@ -256,10 +256,11 @@ def verify_pe(path: Path) -> None:
 
 def verify_deb(path: Path, version: str) -> None:
     fields = _deb_control(path)
-    if subprocess.run(['sh', '-c', 'command -v dpkg-deb'], capture_output=True).returncode == 0:
-        arch = subprocess.run(['dpkg-deb', '-f', str(path), 'Architecture'], check=True, capture_output=True, text=True).stdout.strip()
-        pkg_version = subprocess.run(['dpkg-deb', '-f', str(path), 'Version'], check=True, capture_output=True, text=True).stdout.strip()
-        pkg_name = subprocess.run(['dpkg-deb', '-f', str(path), 'Package'], check=True, capture_output=True, text=True).stdout.strip()
+    dpkg = shutil.which('dpkg-deb')
+    if dpkg:
+        arch = subprocess.run([dpkg, '-f', str(path), 'Architecture'], check=True, capture_output=True, text=True).stdout.strip()
+        pkg_version = subprocess.run([dpkg, '-f', str(path), 'Version'], check=True, capture_output=True, text=True).stdout.strip()
+        pkg_name = subprocess.run([dpkg, '-f', str(path), 'Package'], check=True, capture_output=True, text=True).stdout.strip()
     else:
         arch, pkg_version, pkg_name = fields.get('Architecture'), fields.get('Version'), fields.get('Package')
     assert arch == 'amd64', f'DEB architecture {arch!r} != amd64'
@@ -271,27 +272,26 @@ def verify_rpm(path: Path, version: str, architecture: str) -> None:
     header = path.read_bytes()[:4]
     assert header == b'\xed\xab\xee\xdb', 'not an RPM (bad lead magic)'
     fields = _rpm_header_fields(path)
-    if subprocess.run(['sh', '-c', 'command -v rpm'], capture_output=True).returncode == 0:
+    arch, pkg_version, name = fields['ARCH'], fields['VERSION'], fields['NAME']
+    # Cross-check with real rpm tooling when present; CI installs rpm for this.
+    rpm = shutil.which('rpm')
+    if rpm:
         def query(fmt: str) -> str:
-            return subprocess.run(['rpm', '-qp', '--qf', fmt, str(path)], check=True, capture_output=True, text=True).stdout.strip()
+            return subprocess.run([rpm, '-qp', '--qf', fmt, str(path)], check=True, capture_output=True, text=True).stdout.strip()
         arch, pkg_version, name = query('%{ARCH}'), query('%{VERSION}'), query('%{NAME}')
-    else:
-        arch, pkg_version, name = fields['ARCH'], fields['VERSION'], fields['NAME']
     assert arch == architecture, f'RPM architecture {arch!r} != {architecture}'
     assert pkg_version == version, f'RPM version {pkg_version!r} != {version}'
     assert name.startswith('penguru-squad'), f'RPM package name {name!r} mismatch'
 
 
 def verify_dmg(path: Path) -> None:
-    # Host-side structural gate: an uncompressed HFS+ image carries a 0x1D
-    # "H+" signature at byte 1024, and a UDZO image carries a "koly" trailer.
-    # True hdiutil verify + mount/codesign checks run on macOS runners.
+    # Host-side structural gate: a disk image carries a "koly" trailer and
+    # begins with a compressed stream or a bplist/HFS+ header. True hdiutil
+    # verify + read-only mount/codesign checks run on the macOS runners.
     data = path.read_bytes()
     if len(data) < 2048:
         raise SystemExit('DMG truncated')
-    if data[1024:1026] != b'H+':
-        if b'koly' in data[-1024:] or b'koly' in data[:2048]:
-            return
+    if b'koly' not in data[-1024:] and data[1024:1026] != b'H+':
         raise SystemExit('DMG is neither a UDZO image nor an HFS+ disk image')
 
 
