@@ -32,3 +32,12 @@ SDK 35 compilation, D8, debug signing and APK payload tests passed.
 UI routing uses a native import picker and a separate verified GGUF worker.
 The local host has no KVM. CI requests a fresh x86_64 emulator for startup.
 Next verify hosted results and Nuxel background listening.
+
+52b6c25 added Android integration and the emulator job in run 52585200202.
+The following checkpoint adds a manual, launcher-authorized user listener,
+a model directory lock, pinned build dependencies, inventory and release
+download verification. Local regression passed 27 unittest cases plus scripts
+in 11 seconds. Java and DEB checks took 1 second each. Recovery, workflow,
+compiled APK verification and Python warning checks each took under a second
+at shell timer resolution. All seven commands exited 0. The host cannot start
+a user systemd session. Next inspect hosted Android and complete release docs.

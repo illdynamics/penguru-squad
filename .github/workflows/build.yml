@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # setup-node@v4
         with:
           node-version: '22'
-      - run: python -m pip install cryptography playwright pyyaml
+      - run: python -m pip install cryptography==51.0.1 playwright==1.66.1 pyyaml==6.0.5
       - run: bash tests/check.sh
       - run: python tests/workflow.py
       - run: python -m playwright install --with-deps chromium
@@ -52,6 +52,7 @@ jobs:
           if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             tmp="$(mktemp -d)"
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o "$tmp/cmdline-tools.zip"
+            echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $tmp/cmdline-tools.zip" | sha256sum -c -
             unzip -q "$tmp/cmdline-tools.zip" -d "$tmp"
             rm -rf "$ANDROID_HOME/cmdline-tools/latest"
             mv "$tmp/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
@@ -141,7 +142,7 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - run: python -m pip install "pyinstaller>=6.11,<7"
+      - run: python -m pip install pyinstaller==6.22.3
       - run: python -X utf8 portable/build.py
       - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name PenGuru --add-data "dist/portable.html;." portable/desktop.py
       - shell: pwsh
@@ -179,7 +180,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install "pyinstaller>=6.11,<7"
+      - run: python -m pip install pyinstaller==6.22.3
       - run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
@@ -250,6 +251,8 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
           printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
+          printf 'version=%s\n' "$version" >> BUILD.txt
+          cat ../docs/DEPENDENCIES-v0.2.4.txt >> BUILD.txt
           cat SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
@@ -311,3 +314,10 @@ jobs:
           mapfile -t files < <(cut -c67- SHA256SUMS)
           test "${#files[@]}" -eq 9
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $GITHUB_REF_NAME" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."
+          check="$(mktemp -d)"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$check"
+          cmp SHA256SUMS "$check/SHA256SUMS"
+          cmp BUILD.txt "$check/BUILD.txt"
+          (cd "$check" && sha256sum -c SHA256SUMS)
+          test "$(find "$check" -maxdepth 1 -type f | wc -l)" -eq 11
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease

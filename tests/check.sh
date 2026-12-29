@@ -19,6 +19,7 @@ python3 tests/android.py
 node android/assets/public/pwa/nuxel-apps/penguru/test-downloads.mjs
 node android/assets/public/pwa/nuxel-apps/penguru/test-voice.mjs
 python3 tests/voice.py
+python3 tests/background.py
 python3 portable/build.py
 python3 tests/portable.py
 node tests/portable.mjs

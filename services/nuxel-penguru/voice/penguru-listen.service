@@ -1,0 +1,16 @@
+[Unit]
+Description=PenGuru opt-in background microphone
+PartOf=graphical-session.target
+After=pipewire.service
+
+[Service]
+Type=simple
+NotifyAccess=main
+LoadCredential=launcher:%t/penguru-launcher.token
+ExecStart=/usr/bin/python3 -I /usr/share/penguru-squad-nuxel/services/nuxel-penguru/voice/background.py
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=5

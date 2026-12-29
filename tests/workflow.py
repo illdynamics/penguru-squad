@@ -36,6 +36,9 @@ publish = jobs['release']['steps'][-1]['run'].split('gh release create')[0]
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / 'VERSION').write_text(version)
+    (root/'docs').mkdir()
+    inventory = Path('docs/DEPENDENCIES-v0.2.4.txt')
+    (root/inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()
     env = dict(os.environ, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',

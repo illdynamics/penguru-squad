@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import tempfile
+from common.storage import write_json
 import threading
 
 from common import paths
@@ -71,18 +71,7 @@ def _update_locked(change):
     cfg = load()
     cfg.update(change)
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix=".beak-", dir=str(PATH.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump(cfg, out, indent=2, sort_keys=True)
-            out.write("\n")
-            out.flush()
-            os.fsync(out.fileno())
-        os.chmod(name, 0o600)
-        os.replace(name, PATH)
-    finally:
-        if os.path.exists(name):
-            os.unlink(name)
+    write_json(PATH, cfg)
     return cfg
 
 def capabilities():

@@ -30,6 +30,10 @@ class StorageTests(unittest.TestCase):
         self.assertFalse(self.package.exists())
         return job['detail']
 
+    def test_removal_during_install(self):
+        with d._model_lock(self.registry.models_root):
+            self.assertEqual(d.delete_model(self.registry, "bird", "a")["error"], "model_store_busy")
+
     def test_capacity(self):
         self.assertIn('storage', self.attempt(0))
 

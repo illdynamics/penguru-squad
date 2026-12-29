@@ -16,6 +16,8 @@ import hashlib
 import json
 import os
 import shutil
+import fcntl
+from contextlib import contextmanager
 import threading
 import time
 import urllib.request
@@ -185,7 +187,32 @@ def _inside(root, path):
     return (path.startswith(root + os.sep) and os.path.realpath(path) == path)
 
 
-def _run(job: Dict[str, Any], registry: reg.ModelRegistry, m: Dict[str, Any]):
+@contextmanager
+def _model_lock(root):
+    # The download and control units have separate processes and Python locks.
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _run(job, registry, m):
+    if job.get("cancel"):
+        _set(job, "cancelled", "cancelled by owner")
+        return
+    try:
+        with _model_lock(registry.models_root):
+            _install(job, registry, m)
+    except BlockingIOError:
+        _set(job, "error", "model_store_busy")
+    except OSError:
+        _set(job, "error", "model_store_unavailable")
+
+
+def _install(job: Dict[str, Any], registry: reg.ModelRegistry, m: Dict[str, Any]):
     created = False
     jdir = _job_dir(job["job_id"])
     try:
@@ -363,7 +390,15 @@ def _download(rel: str, base_url: str, dst: str, size: int, job: Dict[str, Any])
             time.sleep(2 ** attempt)
 
 
-def delete_model(registry: reg.ModelRegistry, model_id: str, variant_id: str
+def delete_model(registry, model_id, variant_id):
+    try:
+        with _model_lock(registry.models_root):
+            return _delete_locked(registry, model_id, variant_id)
+    except BlockingIOError:
+        return {"ok": False, "error": "model_store_busy"}
+
+
+def _delete_locked(registry: reg.ModelRegistry, model_id: str, variant_id: str
                  ) -> Dict[str, Any]:
     m = next((x for x in registry.manifests()
               if x["model_id"] == model_id and x["variant_id"] == variant_id), None)
