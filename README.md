@@ -1,6 +1,6 @@
 # PenGuru Squad 0.2.3
 
- **Developer candidate** · [Verification and scores](docs/AUDIT.md) · [Finishing mission](FINISH.md)
+**Uncertified developer candidate** · [Verification and scores](docs/SOLIDNESS-CERTIFICATION-v0.2.3.md) · [Release notes](docs/RELEASE-v0.2.3.md) · [Execution ledger](docs/EXECUTION-v0.2.3.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.

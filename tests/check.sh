@@ -2,7 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONDONTWRITEBYTECODE=1
-for t in services/nuxel-penguru/tests/test*.py; do python3 "$t"; done
+if [[ ${1:-} != --bounded ]] && command -v timeout >/dev/null; then
+  exec timeout --verbose --kill-after=10s 240s bash tests/check.sh --bounded
+fi
+trap 'echo "Failed at tests/check.sh line $LINENO: $BASH_COMMAND" >&2' ERR
+for t in services/nuxel-penguru/tests/test*.py; do echo "Running $t"; python3 "$t"; done
 python3 tests/controller.py
 for file in pwa/nuxel-apps/{settings,penguru}/*.js pwa/nuxel-common/bridge.js android/assets/public/pwa/{nuxel-apps/penguru,nuxel-common}/*.js; do node --check "$file"; done
 node tests/ui.mjs
@@ -20,3 +24,4 @@ node tests/portable.mjs
 node tests/handsfree.mjs
 python3 tests/bridge.py
 python3 tests/recovery.py
+python3 tests/endurance.py
