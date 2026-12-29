@@ -142,7 +142,10 @@ int main(void) {
     }
   }
   if (dir) closedir(dir);
-  int lockfd = open("/var/lib/nuxel-penguru/worker.lock", O_CREAT|O_RDWR, 0600);
+#ifndef PENGURU_LOCK
+#define PENGURU_LOCK "/var/lib/nuxel-penguru/worker.lock"
+#endif
+  int lockfd = open(PENGURU_LOCK, O_CREAT|O_RDWR|O_NOFOLLOW, 0600);
   if (lockfd < 0 || flock(lockfd, LOCK_EX|LOCK_NB)) {
     emit("error", "\"code\":\"worker_busy\""); return 2;
   }
@@ -218,8 +221,9 @@ int main(void) {
     emit("error", "\"code\":\"unsupported_chat_template\""); return 4;
   }
   int32_t *toks = malloc(sizeof(int32_t) * (size_t)(n_ctx + 8));
+  if (!toks) { emit("oom", "\"code\":\"allocation_failed\""); return 3; }
   int nt = llama_tokenize(vocab, formatted, np, toks, (int32_t)n_ctx, true, true);
-  if (nt <= 0) { free(toks); llama_free(ctx); llama_model_free(m);
+  if (nt <= 0 || nt >= n_ctx) { free(toks); llama_free(ctx); llama_model_free(m);
                  emit("error", "\"code\":\"tokenize_failed\""); return 4; }
 
   llama_batch batch = llama_batch_init(256, 0, 1);

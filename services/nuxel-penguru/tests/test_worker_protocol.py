@@ -66,6 +66,19 @@ class WorkerProtocolTests(unittest.TestCase):
             rt.load({"architecture": "llama"}, "fixture", RuntimeProfile("llama.cpp", "GGUF"))
         self.assertIsNone(rt._loaded)
 
+    def test_generation_terminal_contract(self):
+        rt = LlamaCppRuntime(runner=False)
+        start = [{"event": "loaded", "architecture": "llama"}, {"event": "token", "text": "OK"}]
+        done = {"event": "done", "generated_tokens": 1}
+        for suffix, expected in [
+            ([], "error"), ([done], "done"), ([done, done], "error"),
+            ([done, start[1]], "error"), ([done, {"event":"error","code":"worker_exit"}], "error"),
+            ([{"event":"oom"}], "oom"), ([dict(done, generated_tokens=True)], "error"),
+            ([dict(done, generated_tokens=2)], "error"), ([{"event":"cancelled"}], "cancelled")]:
+            with self.subTest(suffix=suffix), patch.object(rt, "_run_job", return_value=start+suffix):
+                events = list(rt._generation_events({"options":{"max_tokens":4}}, {"architecture":"llama"}, 0))
+                self.assertEqual([e["event"] for e in events], ["loaded","token",expected])
+
     def test_stalled_worker_is_killed(self):
         timer = threading.Timer
         with patch('runtime.llama_cpp.adapter.threading.Timer', side_effect=lambda delay, callback: timer(.1, callback)):

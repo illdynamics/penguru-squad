@@ -4,6 +4,11 @@ from pathlib import Path
 
 class Handler(http.server.BaseHTTPRequestHandler):
     timeout = 10
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # A browser may drop idle speculative connections.
 
     def log_message(self,*args): pass
     def reply(self,code,body,mime='application/json'):

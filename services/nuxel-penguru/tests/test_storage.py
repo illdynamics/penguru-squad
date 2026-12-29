@@ -52,6 +52,27 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(record.read_text(), '{"old": true}')
         self.assertEqual(list(self.root.iterdir()), [record])
 
+    def test_concurrent_record_replacement(self):
+        import json
+        from concurrent.futures import ThreadPoolExecutor
+        path = self.root / "record"
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda i: write_json(path, {"i": i}), range(32)))
+        self.assertIn(json.loads(path.read_text())["i"], range(32))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(self.root.iterdir()), [path])
+
+    def test_record_link_and_sync_failure(self):
+        target = self.root / "record"
+        write_json(target, "old")
+        link = self.root / "link"
+        link.symlink_to(target)
+        with self.assertRaises(ValueError):
+            write_json(link, "bad")
+        with patch("common.storage.os.fsync", side_effect=OSError("disk")), self.assertRaises(OSError):
+            write_json(target, "new")
+        self.assertEqual(target.read_text(), '"old"')
+
     def test_strict_consent(self):
         self.assertEqual(d.start_download(self.registry, 'bird', 'a', 'false', '')['error'], 'license_ack_required')
 

@@ -11,3 +11,11 @@ Next validate real inference and harden ordinary generation.
 The optional v0.2.3 publication was blocked by automatic review. Its files
 remain historical. Only the exact v0.2.4 publication message on main can
 initiate the new tag job, and only after the integrity gate passes.
+
+318e5b8 added the original logo, badges, v0.2.4 metadata and CI pins.
+Run 52583832075 queued the same Apple Silicon pool as 52583402205.
+Use macos-latest with mandatory arm64 uname and Mach-O checks.
+Compiled llama.cpp de32b268 on Linux x86_64. The SHA-256 verified 135M
+SmolLM2 Q4_K_M fixture completed 80 requests and 40 first-token cancellations
+in 52.408 seconds (tests/gguf.py, exit 0). No weights committed.
+Nine protocol tests and seven storage tests passed. Next integrate Android.

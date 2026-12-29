@@ -47,6 +47,7 @@ class LlamaCppRuntime(InferenceRuntime):
         self._lock = threading.Lock()
         self._loaded: Optional[Dict[str, Any]] = None
         self._generating = False
+        self._request_id = None
         self._cancelled = False
         self._last: Optional[Dict[str, Any]] = None
 
@@ -99,7 +100,7 @@ class LlamaCppRuntime(InferenceRuntime):
             raise RuntimeError_("worker_input_limit")
         proc = subprocess.Popen(self._base_cmd(limit_bytes), stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                env=env, text=True, bufsize=1)
+                                env=env, text=True, encoding="utf-8", errors="replace", bufsize=1)
         assert proc.stdin is not None
         def feed():
             # Start the watchdog even if a worker never reads its input.
@@ -111,11 +112,9 @@ class LlamaCppRuntime(InferenceRuntime):
         # Drain libllama diagnostics so a full stderr pipe cannot stall generation.
         proc.penguru_diagnostics = deque(maxlen=16)
         def drain():
-            while True:
-                chunk = proc.stderr.read(4096)
-                if not chunk:
-                    break
-                proc.penguru_diagnostics.append(chunk)
+            with proc.stderr:
+                for chunk in iter(lambda: proc.stderr.read(4096), ""):
+                    proc.penguru_diagnostics.append(chunk)
         try:
             threading.Thread(target=drain, daemon=True).start()
             threading.Thread(target=feed, daemon=True).start()
@@ -144,6 +143,8 @@ class LlamaCppRuntime(InferenceRuntime):
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=5)
+            proc.stdout.close()
+
 
     def _read_events(self, proc: subprocess.Popen) -> Iterator[Dict[str, Any]]:
         for line in iter(lambda: proc.stdout.readline(262145), ""):
@@ -171,6 +172,7 @@ class LlamaCppRuntime(InferenceRuntime):
 
     def _run_job(self, job: Dict[str, Any], limit_bytes: int) -> Iterator[Dict[str, Any]]:
         with self._lock:
+            self._request_id = job.pop("request_id", None)
             self._proc = self._spawn(job, limit_bytes)
             self._generating = True
             self._cancelled = False
@@ -181,6 +183,7 @@ class LlamaCppRuntime(InferenceRuntime):
                 yield doc
         finally:
             with self._lock:
+                self._request_id = None
                 self._generating = False
                 if self._proc and self._proc.poll() is None:
                     self._proc.terminate()
@@ -217,6 +220,56 @@ class LlamaCppRuntime(InferenceRuntime):
         return {"ok": True, "info": result, "done": done,
                 "load_ms": int((time.monotonic() - start) * 1000)}
 
+    def _generation_events(self, job, manifest, budget):
+        """Stream validated tokens but withhold success until the child exits."""
+        loaded = terminal = None
+        count = length = 0
+        nonempty = unloaded = False
+        failure = {"event": "error", "code": "worker_protocol_error"}
+        limit = job["options"]["max_tokens"]
+        if type(limit) is not int or not 1 <= limit <= 2048:
+            yield {"event": "error", "code": "invalid_token_limit"}
+            return
+        for doc in self._run_job(job, budget):
+            kind = doc["event"]
+            if kind in ("error", "oom") and doc.get("code") in ("worker_exit", "worker_timeout"):
+                terminal = doc
+                continue
+            if terminal is not None:
+                if kind == "unloaded" and not unloaded:
+                    unloaded = True
+                    continue
+                terminal = failure
+                break
+            if kind in ("error", "oom", "cancelled", "done"):
+                terminal = doc
+            elif kind == "loading" and loaded is None:
+                continue
+            elif kind == "loaded" and loaded is None and doc.get("architecture") == manifest.get("architecture"):
+                loaded = doc
+                yield doc
+            elif kind == "token" and loaded and isinstance(doc.get("text"), str):
+                count += 1
+                length += len(doc["text"])
+                nonempty |= bool(doc["text"].strip())
+                if count > limit or length > 65536:
+                    terminal = failure
+                    break
+                yield doc
+            else:
+                terminal = failure
+                break
+        if self._cancelled:
+            yield {"event": "cancelled"}
+        elif not terminal:
+            yield {"event": "error", "code": "missing_terminal"}
+        elif terminal["event"] == "done" and (
+                not loaded or not nonempty or type(terminal.get("generated_tokens")) is not int
+                or terminal["generated_tokens"] != count):
+            yield {"event": "error", "code": "invalid_generation"}
+        else:
+            yield terminal
+
     def generate(self, prompt: str, options: GenerationOptions,
                  memory_budget_bytes: int = 0) -> Iterator[InferenceEvent]:
         if not self._loaded:
@@ -232,7 +285,8 @@ class LlamaCppRuntime(InferenceRuntime):
                            "context": self._loaded["profile"].context_limit,
                            "max_tokens": options.max_tokens}}
         yield InferenceEvent("loading", {"engine": self.engine, "warm": True})
-        for doc in self._run_job(job, memory_budget_bytes):
+        job["request_id"] = options.request_id
+        for doc in self._generation_events(job, m, memory_budget_bytes):
             ev = doc["event"]
             if ev == "token":
                 yield InferenceEvent("token", {"text": doc.get("text", "")})
@@ -255,7 +309,7 @@ class LlamaCppRuntime(InferenceRuntime):
                            "context": profile.context_limit,
                            "max_tokens": max_tokens}}
         loaded, done, output = None, None, []
-        for doc in self._run_job(job, profile.memory_budget_bytes):
+        for doc in self._generation_events(job, manifest, profile.memory_budget_bytes):
             if doc["event"] == "loaded":
                 loaded = doc
             elif doc["event"] == "token":
@@ -276,6 +330,8 @@ class LlamaCppRuntime(InferenceRuntime):
 
     def cancel(self, request_id: str) -> Dict[str, Any]:
         with self._lock:
+            if self._request_id and self._request_id != request_id:
+                return {"ok": False, "detail": "different request"}
             self._cancelled = True
             if self._proc and self._proc.poll() is None:
                 try:

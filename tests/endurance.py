@@ -1,6 +1,8 @@
 """Bounded lifecycle and simultaneous-request checks with no model or hardware."""
 import concurrent.futures
 import os
+import socket
+import resource
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +13,9 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parents[1]
 svc = root / 'services/nuxel-penguru'
 sys.path[:0] = [str(svc), str(root / 'portable')]
+cycles = int(os.getenv("PENGURU_CYCLES", "250"))
+if not 1 <= cycles <= 20000:
+    raise ValueError("PENGURU_CYCLES must be 1..20000")
 start = time.monotonic()
 with tempfile.TemporaryDirectory() as state:
     os.environ.update(NUXEL_PENGURU_STATE=state, NUXEL_PENGURU_MANIFESTS=str(svc / 'manifests'))
@@ -39,10 +44,52 @@ with tempfile.TemporaryDirectory() as state:
     idle()
     def descriptors():
         return len(os.listdir('/proc/self/fd')) if os.path.isdir('/proc/self/fd') else None
+    def snapshot():
+        return dict(fds=descriptors(), threads=threading.active_count(),
+                    peak_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                    storage=sum(p.stat().st_size for p in Path(state).rglob('*') if p.is_file()),
+                    pending=controller.queue.pending_count())
+    baseline = snapshot()
     before = descriptors()
-    for i in range(250):
-        if time.monotonic() - start > 30:
-            raise TimeoutError(f'over 30 seconds after {i} requests')
+    with server(root / 'dist/portable.html') as local:
+        local.request_queue_size = 24
+        loop = threading.Thread(target=local.serve_forever, args=(.02,))
+        loop.start()
+        clients = []
+        try:
+            for i in range(12):
+                sock = socket.create_connection(local.server_address, timeout=3)
+                sock.sendall(b"GET / HTTP/1.1\r\n")
+                clients.append(sock)
+            with socket.create_connection(local.server_address, timeout=3) as extra:
+                assert extra.recv(1) == b""
+        finally:
+            for sock in clients:
+                sock.close()
+            local.shutdown()
+            loop.join(2)
+    for i in range(100):
+        if threading.active_count() <= baseline["threads"]:
+            break
+        time.sleep(.01)
+    crashes = cancels = 0
+    for i in range(cycles):
+        if time.monotonic() - start > max(45, cycles * .20):
+            raise TimeoutError(f'deadline after {i} requests')
+        if i % 25 == 0:
+            with patch.object(controller, "_handle", side_effect=RuntimeError("fixture")):
+                failed = send(i)
+                idle()
+                assert controller.queue.get(failed["request_id"])["status"] == "error"
+                crashes += 1
+            release.clear()
+            with patch.object(controller, "_handle", held):
+                pending = send(i)["request_id"]
+                assert controller.queue.request_cancel(pending, identity["app_id"], identity["session_id"])
+                release.set()
+                idle()
+                assert controller.queue.get(pending)["status"] == "cancelled"
+                cancels += 1
         response = send(i)
         idle()
         assert controller.queue.get(response['request_id'])['status'] == 'awaiting_user'
@@ -51,4 +98,5 @@ with tempfile.TemporaryDirectory() as state:
     assert controller.queue.pending_count() == 0
     after = descriptors()
     assert before == after, (before, after)
-    print(f'32 concurrent submissions, 250 ASK requests and server cycles in {time.monotonic()-start:.3f}s, descriptors {before} -> {after}')
+    print('before', baseline, 'after', snapshot(), 'exceptions', crashes, 'cancellations', cancels)
+    print(f'32 concurrent submissions, {cycles} ASK requests and server cycles in {time.monotonic()-start:.3f}s, descriptors {before} -> {after}')
