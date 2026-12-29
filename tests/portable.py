@@ -8,13 +8,13 @@ with server(Path('dist/portable.html')) as srv:
     thread.start()
     def request(method,path,origin='http://invalid',bird='CodeBird'):
         c=http.client.HTTPConnection(srv.host,timeout=3)
-        c.request(method,path,json.dumps(dict(bird=bird,text='test')),{'Origin':origin,'Content-Type':'application/json'})
+        c.request(method,path,None if method=='GET' else json.dumps(dict(bird=bird,text='test')),{'Origin':origin,'Content-Type':'application/json'})
         r=c.getresponse()
         body=r.read()
         c.close()
         return r.status,body
     assert request('GET','/')[0]==404
-    assert request('GET',srv.prefix)[0]==200
+    assert request('GET',srv.prefix)==(200, srv.page)
     path=srv.prefix+'generate'
     assert request('POST',path)[0]==403
     assert request('POST',path,'http://'+srv.host,'other')[0]==400

@@ -15,13 +15,16 @@ with patch.object(bg,"rpc",rpc), patch.object(bg,"capture",return_value="audio")
     with patch.object(bg,"permitted",return_value=False):
         assert not bg.turn()
         capture.assert_not_called()
-    for heard in ["background speech", "random Penguru chat hi", "Penguru"]:
+    for heard in ["background speech", "random Penguru chat hi", "Penguru", "Penguru [music]", "Penguru (silence)", "Penguru noise"]:
         assert bg.turn()
     assert not any(v=="submit" for v,_ in calls)
     heard="Penguru code sort this"
     assert bg.turn()
     assert [p for v,p in calls if v=="submit"]==[dict(text="sort this",route_override="CODE")]
     playback.assert_called_once()
+    for heard, mode in [("Penguru ChatBird hello", "CHAT"), ("Hey Penguru Code Bird, hello", "CODE")]:
+        assert bg.turn()
+        assert [p for v,p in calls if v=="submit"][-1] == dict(text="hello", route_override=mode)
     heard="Penguru stop"
     assert not bg.turn()
     with patch.object(bg,"permitted",side_effect=[True,False]):

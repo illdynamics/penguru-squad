@@ -172,7 +172,7 @@ jobs:
         include:
           - runner: macos-15-intel
             arch: x86_64
-          - runner: macos-26
+          - runner: macos-15
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -207,7 +207,7 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
   iphone:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # checkout@v4

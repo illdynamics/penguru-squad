@@ -80,12 +80,14 @@ def turn():
     match = WAKE.fullmatch(rpc("transcribe", audio=audio)["text"])
     if not match or not match[1]:
         return True
-    text = match[1].strip()
+    text = re.sub(r"[\[(](?:music|silence|blank[_ ]audio|inaudible|noise|applause|laughter|background noise)[\])]", " ", match[1], flags=re.I).strip()
+    if not re.search(r"\w", text) or re.fullmatch(r"(?:music|silence|blank[_ ]audio|inaudible|noise|applause|laughter|background noise)[.!?]*", text, re.I):
+        return True
     if text.lower().rstrip(".!?") in ("stop", "stop listening", "cancel"):
         return False
     if not permitted():
         return False
-    role = re.match(r"^(code|chat)\s+(.+)$", text, re.I)
+    role = re.match(r"^(code|chat)(?:\s*bird)?[\s,:-]+(.+)$", text, re.I)
     state("Processing · microphone closed")
     request = rpc("submit", text=role[2] if role else text,
                   route_override=role[1].upper() if role else None)["request_id"]

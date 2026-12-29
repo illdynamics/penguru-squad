@@ -20,7 +20,7 @@ for name,job in jobs.items():
 print('Workflow YAML, dependencies and shell syntax PASS')
 mac = jobs['mac']
 assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
-    'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
+    'arm64': 'macos-15', 'x86_64': 'macos-15-intel'}
 startup = next(s['run'] for s in mac['steps'] if '--check' in s.get('run',''))
 assert 'test "$(uname -m)" = "${{ matrix.arch }}"' in startup
 assert 'Skipping' not in startup
