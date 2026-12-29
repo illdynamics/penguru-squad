@@ -283,13 +283,13 @@ jobs:
       - name: Verify Apple toolchain
         run: |
           set -euo pipefail
-          uname -m
-          sw_vers
-          xcode-select -p
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
-          xcrun --sdk iphoneos --show-sdk-version
-          xcrun --sdk iphoneos swiftc --version
+          uname -m | tee iphone-toolchain.txt
+          sw_vers | tee -a iphone-toolchain.txt
+          xcode-select -p | tee -a iphone-toolchain.txt
+          xcodebuild -version | tee -a iphone-toolchain.txt
+          xcrun --sdk iphoneos --show-sdk-path | tee -a iphone-toolchain.txt
+          xcrun --sdk iphoneos --show-sdk-version | tee -a iphone-toolchain.txt
+          xcrun --sdk iphoneos swiftc --version | tee -a iphone-toolchain.txt
       - name: Build and certify the iPhone ARM64 IPA
         run: |
           set -euo pipefail
@@ -303,7 +303,7 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           ipa="dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
           test -s "$ipa"
-          python3 tools/ipa.py "$ipa" "$version"
+          python3 -u tools/ipa.py "$ipa" "$version"
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
