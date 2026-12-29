@@ -52,6 +52,7 @@ jobs:
           echo "version=$version tag=$tag release=$authorized"
   verify:
     name: Verify
+    needs: identity
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -81,6 +82,7 @@ jobs:
           if-no-files-found: error
   android:
     name: Android ARM64 APK
+    needs: identity
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -145,6 +147,7 @@ jobs:
           if-no-files-found: error
   linux_deb:
     name: Linux x86_64 DEB
+    needs: identity
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -176,6 +179,7 @@ jobs:
           if-no-files-found: error
   linux_rpm:
     name: Linux x86_64 RPM
+    needs: identity
     runs-on: ubuntu-24.04
     container: fedora:42
     timeout-minutes: 40
@@ -205,6 +209,7 @@ jobs:
           if-no-files-found: error
   nuxel:
     name: Nuxel ARM64 RPM
+    needs: identity
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 100
     steps:
@@ -239,6 +244,7 @@ jobs:
           if-no-files-found: error
   windows:
     name: Windows x86_64 EXE
+    needs: identity
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -269,6 +275,7 @@ jobs:
           if-no-files-found: error
   iphone:
     name: iPhone ARM64 IPA
+    needs: identity
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -305,6 +312,7 @@ jobs:
           if-no-files-found: error
   mac:
     name: Mac ${{ matrix.arch }} DMG
+    needs: identity
     strategy:
       fail-fast: false
       matrix:
