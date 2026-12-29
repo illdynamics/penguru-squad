@@ -1,6 +1,13 @@
-# PenGuru Squad 0.2.3
+<p align="center">
+  <img src="./penguru-squad-logo.webp" width="520" alt="PenGuru Squad — Local AI Architecture">
+</p>
 
-**Uncertified developer candidate** · [Verification and scores](docs/SOLIDNESS-CERTIFICATION-v0.2.3.md) · [Release notes](docs/RELEASE-v0.2.3.md) · [Execution ledger](docs/EXECUTION-v0.2.3.md)
+[![CI/CD](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml)
+![Repo Views](https://komarev.com/ghpvc/?username=illdynamics-penguru-squad&label=Repo+Views&color=blue)
+
+# PenGuru Squad 0.2.4
+
+**Developer candidate** · [Execution ledger](docs/EXECUTION-v0.2.4.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
@@ -19,7 +26,7 @@ Model weights, account credentials and signing keys are excluded. The build jobs
 
 ## Build and release
 
-`VERSION` is the release source of truth (`0.2.3`). The Android manifest uses the matching version code (`10203`), while scripts and workflow artifact names derive their version from `VERSION`.
+`VERSION` is the release source of truth (`0.2.4`). The Android manifest uses the matching version code (`10204`), while scripts and workflow artifact names derive their version from `VERSION`.
 
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
@@ -28,12 +35,12 @@ The [workflow](.github/workflows/build.yml) builds on main pushes, pull requests
 ```sh
 git init -b main
 git add .
-git commit -m "PenGuru Squad v0.2.3"
+git commit -m "PenGuru Squad v0.2.4"
 git remote add origin https://github.com/illdynamics/penguru-squad.git
 git push -u origin main
 # After the main build passes, publish a prerelease with:
-git tag v0.2.3
-git push origin v0.2.3
+git tag v0.2.4
+git push origin v0.2.4
 ```
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
@@ -53,7 +60,7 @@ python tests/browser.py
 
 ## Android
 
-The original 0.9.11-beta APK is under android/reference. The v0.2.3 build compiles all 11 Java files with javac and D8. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
+The original 0.9.11-beta APK is under android/reference. The v0.2.4 build compiles all 11 Java files with javac and D8. It stages the recovered web files from android/assets/public and bundles the two prebuilt whisper.cpp engines. The Java sources live in android/penguru-squad/src. Edit the Android web files separately from the native Nuxel UI under pwa.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0"
@@ -61,7 +68,7 @@ bash android/penguru-squad/scripts/build-apk.sh
 python3 tests/android.py dist/android/penguru-squad-debug.apk
 ```
 
-Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10203 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
+Set ANDROID_HOME and JAVA_HOME for local builds. The APK comparison test pins the recovered payload. An intentional Android asset update requires reviewing that baseline. Version code 10204 exceeds the Pixel build's 911. CI generates a temporary debug certificate. Android requires the original certificate for an in-place update. Keep the existing Pixel installation and data intact. Use a separate test environment for differently signed builds. Android system speech services may use a network connection. Review microphone, storage and battery permissions before enabling background features.
 
 ## Nuxel ARM64
 
@@ -73,7 +80,7 @@ The ARM runner builds pinned llama.cpp and whisper.cpp, the C worker and a Fedor
 2. Install the aarch64 package on the phone and turn PenGuru off in Settings. Run the following on the phone as root when a bridge restart is acceptable.
 
 ```sh
-dnf install ./penguru-squad-nuxel-0.2.3-1.aarch64.rpm
+dnf install ./penguru-squad-nuxel-0.2.4-1.aarch64.rpm
 penguru-nuxel-apply
 ```
 

@@ -3,12 +3,17 @@ import yaml,subprocess,re
 doc=yaml.load(Path('.github/workflows/build.yml').read_text(),Loader=yaml.BaseLoader)
 jobs=doc['jobs']
 assert jobs['release']['needs'] == 'integrity'
-assert set(jobs['integrity']['needs']) == set(jobs) - {'release', 'integrity'}
+assert set(jobs['integrity']['needs']) == set(jobs) - {'release', 'integrity', 'tag'}
 assert 'if' not in jobs['integrity']
+assert jobs['tag']['needs'] == 'integrity'
+assert "refs/heads/main" in jobs['tag']['if'] and "refs/tags/v" in jobs['release']['if']
+assert "Publish verified v" + Path("VERSION").read_text().strip() in jobs['tag']['if']
+assert "tag=v" + Path("VERSION").read_text().strip() in jobs['tag']['steps'][0]['run']
 assert 'sha256sum -c SHA256SUMS' in jobs['release']['steps'][-1]['run']
 assert len(jobs['mac']['strategy']['matrix']['include'])==2
 for name,job in jobs.items():
     for step in job['steps']:
+        if 'uses' in step: assert re.fullmatch(r'actions/[a-z-]+@[0-9a-f]{40}',step['uses'])
         if 'run' in step and name!='windows':
             script=re.sub(r'\$\{\{[^}]*\}\}','test',step['run'])
             subprocess.run(['bash','-n'],input=script,text=True,check=True)
