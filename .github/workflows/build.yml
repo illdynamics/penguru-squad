@@ -70,6 +70,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash android/local/build.sh "$RUNNER_TEMP/llama-android"
+      - name: Build Android runtime worker source audit
+        run: |
+          set -euo pipefail
+          test -s android/local/LocalGguf.java
+          test -s android/local/CMakeLists.txt
+          test -s android/local/inference.js
       - run: bash android/penguru-squad/scripts/build-apk.sh
       - name: Smoke-test a fresh API 35 x86_64 emulator
         run: bash tests/emulator.sh
@@ -255,7 +261,7 @@ jobs:
           sha256sum -c SHA256SUMS
           printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
           printf 'version=%s\n' "$version" >> BUILD.txt
-          cat ../docs/DEPENDENCIES-v0.2.7.txt >> BUILD.txt
+          cat "../docs/DEPENDENCIES-v${version}.txt" >> BUILD.txt
           cat SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
@@ -266,7 +272,7 @@ jobs:
           if-no-files-found: error
   tag:
     needs: integrity
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified v0.2.7'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish verified v0.2.4'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -276,7 +282,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.2.7
+          tag=v0.2.4
           api="repos/$GITHUB_REPOSITORY"
           version="$(gh api "$api/contents/VERSION?ref=$GITHUB_SHA" --jq .content | base64 -d)"
           test "v$version" = "$tag"
@@ -320,7 +326,8 @@ jobs:
           test "$tag" = "v$version"
           cd packages
           sha256sum -c SHA256SUMS
-          mapfile -t files < <(cut -c67- SHA256SUMS)
+          files=()
+          while IFS= read -r file; do files+=("$file"); done < <(cut -c67- SHA256SUMS)
           test "${#files[@]}" -eq 9
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh release create "$tag" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $tag" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."
