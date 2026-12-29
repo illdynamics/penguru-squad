@@ -4,6 +4,8 @@
 
 This release advances the portable desktop and iPhone clients with shared routing identity, foreground speech, wake-gated hands-free turns, speech controls, local read-aloud and transcript export. It also keeps the nine-payload release workflow tied to the exact verified source commit. Physical microphones, battery/thermal behavior, signing continuity and live inference on every platform remain unqualified by this report.
 
+The v0.2.5 publication is complete: hosted run `52619002376` passed every platform, integrity, tag, and release job, and the `v0.2.5` prerelease exposes all eleven assets. See the [execution ledger](EXECUTION-v0.2.5.md#publication-evidence).
+
 ## Historical audit
 
 # PenGuru Squad 0.2.4 audit
