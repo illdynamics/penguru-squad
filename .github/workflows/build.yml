@@ -114,6 +114,10 @@ jobs:
           LD_LIBRARY_PATH="$PWD/dist/llama" ldd dist/llama/penguru-llama-worker | tee deps.log
           if grep -q 'not found' deps.log; then exit 1; fi
           dist/speech/whisper-cli --help
+          exit_code=0
+          LD_LIBRARY_PATH="$PWD/dist/llama" timeout 10 dist/llama/penguru-llama-worker < /dev/null > worker.log || exit_code=$?
+          test "$exit_code" = 2
+          grep -F '"invalid_job"' worker.log
       - run: bash packaging/linux.sh nuxel
       - uses: actions/upload-artifact@v4
         with:
@@ -203,12 +207,9 @@ jobs:
           name: release-iphone
           path: dist/*.ipa
           if-no-files-found: error
-  release:
+  integrity:
     needs: [verify, android, linux, nuxel, windows, mac, iphone]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -218,14 +219,11 @@ jobs:
           path: packages
           pattern: release-*
           merge-multiple: true
-      - name: Check required artifacts and publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Validate nine release files
         run: |
           set -euo pipefail
           cd packages
           version="$(tr -d '[:space:]' < ../VERSION)"
-          test "$GITHUB_REF_NAME" = "v$version"
           files=(
             "penguru-squad-v${version}.zip"
             "penguru-squad_${version}_amd64.deb"
@@ -244,4 +242,42 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
           printf 'commit=%s\nrun=%s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > BUILD.txt
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-checksums
+          path: |
+            packages/SHA256SUMS
+            packages/BUILD.txt
+          if-no-files-found: error
+  release:
+    needs: integrity
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          pattern: release-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-checksums
+          path: packages
+      - name: Recheck exact payload and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          test "$GITHUB_REF_NAME" = "v$version"
+          cd packages
+          sha256sum -c SHA256SUMS
+          mapfile -t files < <(cut -c67- SHA256SUMS)
+          test "${#files[@]}" -eq 9
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS BUILD.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $GITHUB_REF_NAME" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."

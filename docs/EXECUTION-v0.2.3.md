@@ -15,3 +15,15 @@ desktop transport. Local Chromium launcher lacks its binary, so use hosted verif
 Local fixtures passed duplicate microphone open, permission cancellation,
 track loss, ambiguous HTTP framing and interrupted atomic upgrade. Next check
 the inference success contract and the complete artifact set before tagging.
+
+bd280fc passed Android, Linux, Windows and iOS builds in run 52579111126.
+Added the main integrity job and local missing/tampered archive tests. Synthetic
+worker streams verify late crash and no-output rejection. Native ARM startup
+must reject empty input. Real inference still needs approved installed weights.
+
+3c2902b is on verify-v0.2.3-integrity in PR 1. Direct update rejected by
+automatic review for possible stale base. Git confirmed parent bd280fc.
+The PR preserves the main history. Local full checks, Java, workflow fixtures
+and DEB passed with exit 0. Endurance result is recorded in the report.
+Next inspect final PR jobs, integrate after review and repeat on main.
+No model weights, hardware qualification, tag or publication in this checkpoint.

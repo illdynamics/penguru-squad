@@ -59,8 +59,8 @@ class LlamaCppRuntime(InferenceRuntime):
 
     # ---- contract -------------------------------------------------------
     def probe(self, device: DeviceProfile, profile: RuntimeProfile) -> Dict[str, Any]:
-        ok_lib = os.path.exists(self.lib_path)
-        ok_worker = os.path.exists(WORKER)
+        ok_lib = os.path.isfile(self.lib_path) and os.access(self.lib_path, os.R_OK)
+        ok_worker = os.path.isfile(WORKER) and os.access(WORKER, os.X_OK)
         return {
             "engine": self.engine,
             "package_format": self.package_format,
@@ -94,12 +94,20 @@ class LlamaCppRuntime(InferenceRuntime):
         env = {k: v for k, v in os.environ.items() if k in ALLOWED_ENV}
         env["NUXEL_LLAMA_LIB"] = self.lib_path
         env["LD_LIBRARY_PATH"] = os.path.dirname(self.lib_path)
+        payload = json.dumps(job, separators=(",", ":"), ensure_ascii=False) + "\n"
+        if len(payload.encode()) >= 131072 or len(job.get("prompt", "").encode()) >= 65536:
+            raise RuntimeError_("worker_input_limit")
         proc = subprocess.Popen(self._base_cmd(limit_bytes), stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 env=env, text=True, bufsize=1)
         assert proc.stdin is not None
-        proc.stdin.write(json.dumps(job, separators=(",", ":"), ensure_ascii=False) + "\n")
-        proc.stdin.close()
+        def feed():
+            # Start the watchdog even if a worker never reads its input.
+            try:
+                with proc.stdin:
+                    proc.stdin.write(payload)
+            except BrokenPipeError:
+                pass
         # Drain libllama diagnostics so a full stderr pipe cannot stall generation.
         proc.penguru_diagnostics = deque(maxlen=16)
         def drain():
@@ -108,7 +116,13 @@ class LlamaCppRuntime(InferenceRuntime):
                 if not chunk:
                     break
                 proc.penguru_diagnostics.append(chunk)
-        threading.Thread(target=drain, daemon=True).start()
+        try:
+            threading.Thread(target=drain, daemon=True).start()
+            threading.Thread(target=feed, daemon=True).start()
+        except RuntimeError:
+            proc.kill()
+            proc.wait()
+            raise
         return proc
 
     def _events(self, proc: subprocess.Popen) -> Iterator[Dict[str, Any]]:
@@ -180,21 +194,28 @@ class LlamaCppRuntime(InferenceRuntime):
                "package_dir": package_dir,
                "options": {"threads": profile.threads,
                            "context": profile.context_limit}}
-        result = None
+        self._loaded = None
+        if not (1 <= profile.threads <= 16 and 256 <= profile.context_limit <= 32768):
+            raise RuntimeError_("invalid_runtime_profile")
+        weights = sum(f["size_bytes"] for f in manifest.get("files", []))
+        if profile.memory_budget_bytes and weights > profile.memory_budget_bytes:
+            raise RuntimeError_("insufficient_memory", "Model files exceed the worker memory budget")
+        result = done = None
         for doc in self._run_job(job, profile.memory_budget_bytes):
             if doc["event"] == "loaded":
                 result = doc
             elif doc["event"] == "done":
-                self._loaded = {"manifest": manifest, "package_dir": package_dir,
-                                "info": result, "load_ms": doc.get("load_ms"),
-                                "at": time.time()}
-                self._last = doc
-                return {"ok": True, "info": result, "done": doc,
-                        "load_ms": int((time.monotonic() - start) * 1000)}
+                done = doc
             elif doc["event"] in ("error", "oom"):
                 raise RuntimeError_(doc.get("code") or "load_failed",
                                     doc.get("detail") or "")
-        raise RuntimeError_("load_failed", "worker exited without a load result")
+        if not result or not done or result.get("architecture") != manifest.get("architecture"):
+            raise RuntimeError_("load_failed", "Missing or incompatible model load result")
+        self._loaded = {"manifest": manifest, "package_dir": package_dir, "profile": profile,
+                        "info": result, "load_ms": done.get("load_ms"), "at": time.time()}
+        self._last = done
+        return {"ok": True, "info": result, "done": done,
+                "load_ms": int((time.monotonic() - start) * 1000)}
 
     def generate(self, prompt: str, options: GenerationOptions,
                  memory_budget_bytes: int = 0) -> Iterator[InferenceEvent]:
@@ -207,8 +228,8 @@ class LlamaCppRuntime(InferenceRuntime):
                "chat_template": m.get("runtime", {}).get("chat_template", ""),
                "package_dir": self._loaded["package_dir"],
                "prompt": prompt,
-               "options": {"threads": options_threads(m),
-                           "context": m.get("runtime", {}).get("context_limit", 4096),
+               "options": {"threads": self._loaded["profile"].threads,
+                           "context": self._loaded["profile"].context_limit,
                            "max_tokens": options.max_tokens}}
         yield InferenceEvent("loading", {"engine": self.engine, "warm": True})
         for doc in self._run_job(job, memory_budget_bytes):
@@ -246,6 +267,10 @@ class LlamaCppRuntime(InferenceRuntime):
                         "detail": doc.get("detail"), "loaded": loaded}
         if not done:
             return {"result": "fail", "code": "no_done_event", "loaded": loaded}
+        count = done.get("generated_tokens")
+        if (not loaded or loaded.get("architecture") != manifest.get("architecture")
+                or type(count) is not int or not 1 <= count <= max_tokens or not "".join(output).strip()):
+            return {"result": "fail", "code": "invalid_generation", "loaded": loaded}
         return {"result": "pass", "loaded": loaded, "done": done,
                 "output": "".join(output)[:2000]}
 

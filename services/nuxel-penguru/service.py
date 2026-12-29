@@ -77,6 +77,7 @@ class Controller:
             "per_model_engine": dict(self.scheduler.per_model),
             "loaded_model": self.scheduler.loaded_model,
             "loaded_variant": self.scheduler.loaded_variant,
+            "loaded_revision": self.scheduler.loaded_revision,
             "engine": self.scheduler.loaded_engine,
             "provider": self.scheduler.loaded_provider,
             "queue_depth": self.queue.pending_count(),
@@ -431,6 +432,8 @@ class Handler(socketserver.StreamRequestHandler):
                 c._generation_lock.release()
         if op == "diagnostics":
             return {"ok": True, "status": c.status(),
+                    "workers": {k: v.health() for k, v in c.scheduler.runtimes.items()},
+                    "lifecycle": c.scheduler.lifecycle.as_dict(),
                     "device": c.scheduler._device().__dict__,
                     "runtimes": {k: v.probe(c.scheduler._device(),
                                             c.scheduler._profile({"format": "GGUF", "runtime": {"context_limit": 4096}}))

@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SVC = os.path.dirname(HERE)
 sys.path.insert(0, SVC)
 
+from common.storage import write_json
 from common import paths, registry as reg  # noqa: E402
 from common.runtime_api import RuntimeProfile  # noqa: E402
 from runtime.llama_cpp.adapter import LlamaCppRuntime  # noqa: E402
@@ -42,11 +43,9 @@ def main(model_id, variant_id, prompt="Reply with the single word READY."):
     rec = {"manifest_sha256": __import__("hashlib").sha256(reg.canonical_manifest_bytes(m)).hexdigest(), "result": res.get("result"), "engine": "llama.cpp",
            "version": "de32b268c4ad55d45f3b7b16c029f4e077f4ba74",
            "at": time.time(), "load_ms": (res.get("loaded") or {}).get("load_ms"),
-           "prompt": prompt,
            "output_sha256": __import__("hashlib").sha256(
                (res.get("output") or "").encode()).hexdigest()}
-    with open(os.path.join(pkg, "self-test.json"), "w") as fh:
-        json.dump(rec, fh, indent=2)
+    write_json(os.path.join(pkg, "self-test.json"), rec)
     print(json.dumps(rec))
     return 0 if rec["result"] == "pass" else 1
 
