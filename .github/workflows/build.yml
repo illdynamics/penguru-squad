@@ -281,7 +281,11 @@ jobs:
           if-no-files-found: error
       - name: Cross-build the iPhone app with the Apple SDK on the native ARM runner
         if: matrix.arch == 'arm64'
-        run: bash ios/build.sh
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          bash ios/build.sh
+          cp "dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa" dist/iphone-arm64-unsigned.ipa
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         if: matrix.arch == 'arm64'
         with:
