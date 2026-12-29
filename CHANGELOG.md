@@ -1,3 +1,11 @@
+# 0.2.6
+
+- Split Linux x86_64 packaging into independent DEB and RPM jobs and artifacts.
+- Renamed the Nuxel ARM64 RPM and promoted the iPhone ARM64 IPA to a first-class release target.
+- Published Windows as a standalone EXE and macOS as native DMGs.
+- Added exact eleven-asset integrity and post-publication verification gates.
+- Synchronized version metadata to 0.2.6.
+
 # Changelog
 
 ## 0.2.5

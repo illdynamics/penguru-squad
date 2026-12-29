@@ -1,14 +1,1 @@
-PenGuru Squad 0.2.6 direct component inventory
-Source pins and action commit IDs are in .github/workflows/build.yml and the native build scripts.
-llama.cpp de32b268c4ad55d45f3b7b16c029f4e077f4ba74 MIT (Android ARM64, Nuxel, desktops and iPhone)
-whisper.cpp 5f9823760117f500ebce2527cbb2314572f5fcd6 MIT (Nuxel)
-Android recovered Whisper ARM64 sha256 3c4b8f8c83a57a29f3408a9289e7abab93ee6113b7226531c5d19903e2a28a7b
-Android recovered Whisper x86_64 sha256 9e0f774521d5bc117e85435d9778d7c74df8ab25e73af082ea51bb1c3216b0c0
-Android SDK 35 build-tools 35.0.0 NDK 27.2.12479018 JDK 17
-Hosted verification Python 3.12 Node 22 cryptography 51.0.1 Playwright 1.66.1 PyYAML 6.0.5
-Windows and macOS PyInstaller 6.22.3 and Python 3.12
-Linux desktop Python >=3.10 xdg-utils
-Nuxel Python >=3.11 systemd cryptography numpy onnxruntime tokenizers
-Nuxel optional background audio alsa-utils and user systemd
-iOS Swift SDK WebKit Speech AVFoundation optional Foundation Models
-External model weights and Piper voices excluded. Transitive and runner OS packages are not enumerated.
+0.2.6 release workflow and qualification evidence

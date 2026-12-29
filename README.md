@@ -5,32 +5,32 @@
 [![CI/CD](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml)
 ![Repo Views](https://komarev.com/ghpvc/?username=illdynamics-penguru-squad&label=Repo+Views&color=blue)
 
-# PenGuru Squad 0.2.5
+# PenGuru Squad 0.2.6
 
-**Developer build** · [Release notes](docs/RELEASE-v0.2.5.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.5.md) · [Execution ledger](docs/EXECUTION-v0.2.5.md)
+**Developer build** · [Release notes](docs/RELEASE-v0.2.6.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.6.md) · [Execution ledger](docs/EXECUTION-v0.2.6.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
 
 | Target | Output | Inference |
 | --- | --- | --- |
-| Android API 26+ | Debug APK, arm64-v8a and x86_64 | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
-| Nuxel on Fedora ARM64 | Separate aarch64 RPM | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
-| Debian / Ubuntu x86_64 | DEB | Local rules, verified GGUF or external llama-server |
-| Fedora x86_64 | RPM | Local rules, verified GGUF or external llama-server |
-| Windows x86_64 | EXE in ZIP | Local rules, verified GGUF or external llama-server |
-| macOS Intel and Apple Silicon | Separate .app ZIPs | Local rules, verified GGUF or external llama-server |
-| iPhone ARM64 | Unsigned IPA | Local rules, verified GGUF or Apple’s on-device model on supported systems |
+| Android API 26+ | `penguru-squad-v0.2.6-android-arm64.apk` (arm64 build; debug-signed) | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
+| Nuxel on Fedora ARM64 | `penguru-squad-v0.2.6-nuxel-arm64.rpm` (aarch64) | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
+| Debian / Ubuntu x86_64 | `penguru-squad-v0.2.6-linux-x86_64.deb` (amd64) | Local rules, verified GGUF or external llama-server |
+| Fedora x86_64 | `penguru-squad-v0.2.6-linux-x86_64.rpm` (x86_64) | Local rules, verified GGUF or external llama-server |
+| Windows x86_64 | Standalone EXE | Local rules, verified GGUF or external llama-server |
+| macOS Intel and Apple Silicon | Separate DMGs | Local rules, verified GGUF or external llama-server |
+| iPhone ARM64 | `penguru-squad-v0.2.6-iphone-arm64-unsigned.ipa` | Local rules, verified GGUF or Apple’s on-device model on supported systems |
 
-Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.5.txt).
+Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.6.txt).
 
 ## Build and release
 
-`VERSION` is the release source of truth (`0.2.5`). The Android manifest uses the matching version code (`10205`), while scripts and workflow artifact names derive their version from `VERSION`.
+`VERSION` is the release source of truth (`0.2.5`). The Android manifest uses the matching version code (`10206`), while scripts and workflow artifact names derive their version from `VERSION`.
 
 Keep the hidden .github directory when importing this folder into Git. No Nuxel checkout, Gradle project, saved Android keystore or Git submodule is required. The branch should be main.
 
-The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.5` requests the v0.2.5 tag. That job checks VERSION, creates a new tag without moving any existing tag and uses the exact verified artifacts from that run. The publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
+The [workflow](.github/workflows/build.yml) builds on main, PRs, manual dispatches and version tags. It checks all nine payloads in a separate read-only job. Only a main push with the exact commit message `Publish verified v0.2.6` requests the v0.2.6 tag. That job checks VERSION, creates a new tag without moving any existing tag and uses the exact verified artifacts from that run. The publisher rechecks SHA-256, creates a developer prerelease and downloads all eleven assets for comparison. Ordinary branch dispatches cannot publish.
 
 Local checks use Python 3.12, Node 22+, Bash and JDK 17+.
 
@@ -74,7 +74,7 @@ The ARM runner builds pinned llama.cpp and whisper.cpp, the C worker and a Fedor
 2. Install the aarch64 package on the phone and turn PenGuru off in Settings. Run the following on the phone as root when a bridge restart is acceptable.
 
 ```sh
-dnf install ./penguru-squad-nuxel-0.2.5-1.aarch64.rpm
+dnf install ./penguru-squad-v0.2.6-nuxel-arm64.rpm
 penguru-nuxel-apply
 ```
 

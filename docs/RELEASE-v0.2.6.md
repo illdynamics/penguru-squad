@@ -1,10 +1,31 @@
 # PenGuru Squad 0.2.6 developer builds
 
-Desktop and iPhone add CPU-only, offline llama.cpp generation. No server, model download or cloud account is required once you import verified weights. These packages contain the runtime, with its license, and exclude all model weights.
+This release is a developer prerelease with eight platform distributions and one source archive. The authoritative version is `VERSION` (`0.2.6`). Every payload filename is generated from that value.
 
-1. Review the licenses and obtain the exact Q4_K_M weights listed in the [Android catalog](RELEASE-v0.2.4.md#android-models). Keep at least the file size plus 256 MiB free for staging. SmolLM2 is the smallest option.
-2. Open **Model library**. Select the corresponding entry, then **Import GGUF**. A file with the wrong digest or size will be rejected. Desktop keeps verified files in ~/.penguru-squad/models. iPhone uses private Application Support storage.
-3. Choose SmolLM2 for both birds, or import both large files and select the ChatBird / CodeBird engine. Send a short prompt. The context is 2,048 tokens with up to 256 generated tokens. Model files are rechecked on use. Large models require sufficient available memory.
-4. Use Stop to cancel. Switching to rules or another engine is explicit. Existing llama-server and Apple system model options remain independent.
+## Download matrix
 
-[Voice and export instructions](RELEASE-v0.2.5.md) still apply. The portable clients use foreground speech, file imports and completed responses. They do not replicate Android background services, all download catalogs, system actions or live token display. The iPhone IPA needs signing and provisioning, the Android APK uses a fresh debug key, the Mac bundles are ad hoc signed and Windows is portable. Retain the previous installers and avoid uninstalling the original Android application.
+| Display name | Release filename |
+|---|---|
+| Android ARM64 APK | `penguru-squad-v0.2.6-android-arm64.apk` |
+| Linux x86_64 DEB | `penguru-squad-v0.2.6-linux-x86_64.deb` |
+| Linux x86_64 RPM | `penguru-squad-v0.2.6-linux-x86_64.rpm` |
+| Nuxel ARM64 RPM | `penguru-squad-v0.2.6-nuxel-arm64.rpm` |
+| Windows x86_64 EXE | `penguru-squad-v0.2.6-windows-x86_64.exe` |
+| Mac Intel DMG | `penguru-squad-v0.2.6-mac-intel.dmg` |
+| Mac Silicon DMG | `penguru-squad-v0.2.6-mac-silicon.dmg` |
+| iPhone ARM64 IPA | `penguru-squad-v0.2.6-iphone-arm64-unsigned.ipa` |
+| Source ZIP | `penguru-squad-v0.2.6-source.zip` |
+
+The release also publishes `SHA256SUMS` and `BUILD.txt` (eleven custom assets total). Verify with `sha256sum -c SHA256SUMS` and compare `BUILD.txt` with the tag commit.
+
+## Platform notes
+
+- **Android:** debug-signed APK, ARM64 JNI inference and local speech; versionName `0.2.6`, versionCode `10206`.
+- **Linux DEB/RPM:** separate native x86_64 packages, verified GGUF support, Python 3.10+ and xdg-utils; packaging uses equivalent portable functionality.
+- **Nuxel:** native aarch64 RPM with llama.cpp, Whisper, PenGuru service integration, user-service lifecycle and explicit owner activation. It is not a generic desktop replacement.
+- **Windows:** standalone PyInstaller EXE with bundled native runtime and resources; unsigned developer distribution.
+- **macOS:** separate Intel and Apple Silicon `.app` bundles inside genuine UDZO DMGs with Applications shortcut, ad hoc signed unless authorized Developer ID credentials are supplied.
+- **iPhone:** genuine `iphoneos` ARM64 app in a structurally validated IPA; unsigned developer build requiring Apple signing/provisioning for installation. Foundation Models are availability-gated; imported GGUF remains the offline fallback.
+- **Models:** no model weights are embedded. Import verified GGUF files from the release’s model catalog; large files require sufficient memory and staging space.
+
+Signing limitations are intentional and explicitly reported: Android and Windows developer builds are not production-signed; macOS DMGs are ad hoc signed; the iPhone IPA is unsigned. No physical-device battery, thermal, microphone or long-running qualification is claimed.
