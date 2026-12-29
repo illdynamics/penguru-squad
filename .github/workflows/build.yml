@@ -37,10 +37,11 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           mkdir -p dist
           git archive --prefix=penguru-squad/ -o "dist/penguru-squad-v${version}-source.zip" HEAD
+          cp "dist/penguru-squad-v${version}-source.zip" "dist/source.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-source
-          path: dist/penguru-squad-v*.zip
+          path: dist/source.zip
           if-no-files-found: error
   android:
     name: Android ARM64 APK
@@ -100,10 +101,11 @@ jobs:
           )
           grep -F "package: name='org.nuxel.penguru' versionCode='${version_code}' versionName='${version}'" badging.txt
           cp dist/android/penguru-squad-debug.apk "dist/penguru-squad-v${version}-android-arm64.apk"
+          cp dist/penguru-squad-debug.apk "dist/android-arm64.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-android-arm64-apk
-          path: dist/penguru-squad-v${version}-android-arm64.apk
+          path: dist/android-arm64.apk
           if-no-files-found: error
   linux_deb:
     name: Linux x86_64 DEB
@@ -120,7 +122,8 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           deb="dist/penguru-squad-v${version}-linux-x86_64.deb"
           pkg="dist/penguru-squad_${version}_amd64.deb"
-          cp "$pkg" "$deb"
+          cp "$pkg" "dist/penguru-squad-v${version}-linux-x86_64.deb"
+          cp "$pkg" "dist/linux-deb.deb"
           test "$(dpkg-deb -f "$deb" Architecture)" = amd64
           test "$(dpkg-deb -f "$deb" Version)" = "$version"
           test "$(dpkg-deb -f "$deb" Depends)" = "python3 (>= 3.10), xdg-utils"
@@ -133,7 +136,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-linux-x86_64-deb
-          path: dist/penguru-squad-v${version}-linux-x86_64.deb
+          path: dist/linux-deb.deb
           if-no-files-found: error
   linux_rpm:
     name: Linux x86_64 RPM
@@ -152,7 +155,8 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           rpm="dist/penguru-squad-v${version}-linux-x86_64.rpm"
           pkg="dist/penguru-squad-${version}-1.x86_64.rpm"
-          cp "$pkg" "$rpm"
+          cp "$pkg" "dist/penguru-squad-v${version}-linux-x86_64.rpm"
+          cp "$pkg" "dist/linux-rpm.rpm"
           test "$(rpm -qp --qf '%{ARCH}' "$rpm")" = x86_64
           test "$(rpm -qp --qf '%{VERSION}' "$rpm")" = "$version"
           dnf install -y "$rpm"
@@ -161,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-linux-x86_64-rpm
-          path: dist/penguru-squad-v${version}-linux-x86_64.rpm
+          path: dist/linux-rpm.rpm
           if-no-files-found: error
   nuxel:
     name: Nuxel ARM64 RPM
@@ -191,10 +195,11 @@ jobs:
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
           cp "dist/penguru-squad-nuxel-${version}-1.aarch64.rpm" "dist/penguru-squad-v${version}-nuxel-arm64.rpm"
+          cp "dist/penguru-squad-nuxel-${version}-1.aarch64.rpm" "dist/nuxel-arm64.rpm"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-nuxel-arm64-rpm
-          path: dist/penguru-squad-v${version}-nuxel-arm64.rpm
+          path: dist/nuxel-arm64.rpm
           if-no-files-found: error
   windows:
     name: Windows x86_64 EXE
@@ -220,10 +225,11 @@ jobs:
           $p = Start-Process -FilePath ".\dist\PenGuru.exe" -ArgumentList "--check" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Windows self-check failed" }
           Copy-Item dist/PenGuru.exe "dist/penguru-squad-v${version}-windows-x86_64.exe"
+          Copy-Item dist/PenGuru.exe "dist/windows-x86_64.exe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-windows-x86_64-exe
-          path: dist/penguru-squad-v${version}-windows-x86_64.exe
+          path: dist/windows-x86_64.exe
           if-no-files-found: error
   mac:
     name: Mac ${{ matrix.arch }} DMG
@@ -267,10 +273,11 @@ jobs:
           rm -f "$dmg"
           hdiutil create -volname "PenGuru Squad $version" -srcfolder dist/PenGuru.app -ov -format UDZO "$dmg"
           hdiutil verify "$dmg"
+          cp "$dmg" "dist/mac-${suffix}.dmg"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: release-mac-${{ matrix.arch }}-dmg
-          path: dist/penguru-squad-v${version}-*.dmg
+          path: dist/mac-*.dmg
           if-no-files-found: error
       - name: Cross-build the iPhone app with the Apple SDK on the native ARM runner
         if: matrix.arch == 'arm64'
@@ -279,7 +286,7 @@ jobs:
         if: matrix.arch == 'arm64'
         with:
           name: release-iphone-arm64-ipa
-          path: dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa
+          path: dist/iphone-arm64-unsigned.ipa
           if-no-files-found: error
   integrity:
     name: Release Integrity

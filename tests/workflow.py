@@ -49,6 +49,8 @@ assert 'Skipping' not in startup
 assert jobs['release']['steps'][0]['uses'].startswith('actions/checkout@')
 archive = next(s['run'] for s in jobs['verify']['steps'] if 'git archive' in s.get('run', ''))
 assert archive.index('mkdir -p dist') < archive.index('git archive')
+for fixed in ('dist/android-arm64.apk','dist/linux-deb.deb','dist/linux-rpm.rpm','dist/nuxel-arm64.rpm','dist/windows-x86_64.exe','dist/iphone-arm64-unsigned.ipa','dist/source.zip'):
+    assert fixed in Path('.github/workflows/build.yml').read_text()
 
 # Exercise the exact integrity gate with temporary files and no network.
 check = next(step['run'] for step in jobs['integrity']['steps'] if 'run' in step)
