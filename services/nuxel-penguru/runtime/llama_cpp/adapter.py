@@ -140,10 +140,12 @@ class LlamaCppRuntime(InferenceRuntime):
                 yield {"event": "error", "code": "worker_timeout", "detail": "180 second worker deadline exceeded"}
         finally:
             watchdog.cancel()
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait(timeout=5)
-            proc.stdout.close()
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=5)
+            finally:
+                proc.stdout.close()
 
 
     def _read_events(self, proc: subprocess.Popen) -> Iterator[Dict[str, Any]]:
@@ -212,7 +214,11 @@ class LlamaCppRuntime(InferenceRuntime):
             elif doc["event"] in ("error", "oom"):
                 raise RuntimeError_(doc.get("code") or "load_failed",
                                     doc.get("detail") or "")
-        if not result or not done or result.get("architecture") != manifest.get("architecture"):
+        if (not result or not done or not isinstance(done.get("result"), str)
+                or done.get("result") != "pass"
+                or done.get("op") != job["op"]
+                or done.get("architecture") != manifest.get("architecture")
+                or result.get("architecture") != manifest.get("architecture")):
             raise RuntimeError_("load_failed", "Missing or incompatible model load result")
         self._loaded = {"manifest": manifest, "package_dir": package_dir, "profile": profile,
                         "info": result, "load_ms": done.get("load_ms"), "at": time.time()}
@@ -265,7 +271,8 @@ class LlamaCppRuntime(InferenceRuntime):
             yield {"event": "error", "code": "missing_terminal"}
         elif terminal["event"] == "done" and (
                 not loaded or not nonempty or type(terminal.get("generated_tokens")) is not int
-                or terminal["generated_tokens"] != count):
+                or terminal["generated_tokens"] != count
+                or terminal.get("result") != "ok"):
             yield {"event": "error", "code": "invalid_generation"}
         else:
             yield terminal
