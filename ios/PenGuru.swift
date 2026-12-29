@@ -1,0 +1,58 @@
+import UIKit
+import WebKit
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
+    var window: UIWindow?
+    private var running = false
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "generate")
+        let browser = WKWebView(frame: .zero, configuration: config)
+        browser.navigationDelegate = self
+        let controller = UIViewController()
+        controller.view = browser
+        let screen = UIWindow(frame: UIScreen.main.bounds)
+        screen.rootViewController = controller
+        window = screen
+        screen.makeKeyAndVisible()
+        guard let page = Bundle.main.url(forResource: "portable", withExtension: "html") else { return false }
+        browser.loadFileURL(page, allowingReadAccessTo: page)
+        return true
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let page = Bundle.main.url(forResource: "portable", withExtension: "html")
+        decisionHandler(action.request.url?.standardizedFileURL == page?.standardizedFileURL ? .allow : .cancel)
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.name == "generate",
+              let fields = message.body as? [String:String],
+              let text = fields["text"], !text.isEmpty, text.count <= 8000,
+              let bird = fields["bird"], ["ChatBird","CodeBird"].contains(bird), !running else {
+            replyHandler(nil, "Busy or invalid message"); return
+        }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), case .available = SystemLanguageModel.default.availability {
+            running = true
+            Task { @MainActor in
+                defer { self.running = false }
+                do {
+                    let session = LanguageModelSession(instructions: "You are PenGuru, a local \(bird) assistant. Do not claim to execute actions.")
+                    let reply = try await session.respond(to: text)
+                    replyHandler(reply.content, nil)
+                } catch { replyHandler(nil, error.localizedDescription) }
+            }
+            return
+        }
+        #endif
+        replyHandler(nil,"Apple's on-device model is unavailable. Select Built-in rules.")
+    }
+}

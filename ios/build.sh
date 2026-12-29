@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python3 portable/build.py
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+app="$work/Payload/PenGuru.app"
+mkdir -p "$app"
+cp dist/portable.html "$app/"
+sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -sdk "$sdk" -target arm64-apple-ios16.0 -module-name PenGuru ios/PenGuru.swift -o "$app/PenGuru"
+python3 - "$app" <<'PY'
+import plistlib,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+info=dict(CFBundleIdentifier='org.nuxel.penguru', CFBundleName='PenGuru',CFBundleDisplayName='PenGuru Squad',
+          CFBundlePackageType='APPL',CFBundleExecutable='PenGuru',CFBundleVersion='3',
+          CFBundleShortVersionString='0.2.1',CFBundleInfoDictionaryVersion='6.0',
+          CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',
+          UIDeviceFamily=[1],UILaunchScreen={},UIRequiredDeviceCapabilities=['arm64'],
+          UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'])
+(p/'Info.plist').write_bytes(plistlib.dumps(info))
+PY
+plutil -lint "$app/Info.plist"
+lipo -verify_arch arm64 "$app/PenGuru"
+if codesign -dv "$app/PenGuru" 2>/dev/null; then codesign --remove-signature "$app/PenGuru"; fi
+out="$PWD/dist/penguru-squad-0.2.1-iphone-arm64-unsigned.ipa"
+rm -f "$out"
+(cd "$work"; zip -qr "$out" Payload)
+unzip -tq "$out"

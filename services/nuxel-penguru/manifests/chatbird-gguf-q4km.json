@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "model_id": "chatbird",
+  "role": "chat",
+  "name": "ChatBird",
+  "variant_id": "gguf-q4km",
+  "format": "GGUF",
+  "architecture": "llama",
+  "quantization": "Q4_K_M",
+  "source_repo": "SicariusSicariiStuff/Impish_LLAMA_4B_Abliterated_GGUF",
+  "source_revision": "084c0f4eee820a4e2052de264d3bb60de14555b7",
+  "source_url": "https://huggingface.co/SicariusSicariiStuff/Impish_LLAMA_4B_Abliterated_GGUF/resolve/084c0f4eee820a4e2052de264d3bb60de14555b7/Impish_LLAMA_4B_Abliterated-Q4_K_M.gguf",
+  "files": [
+    {
+      "path": "Impish_LLAMA_4B_Abliterated-Q4_K_M.gguf",
+      "size_bytes": 2778282752,
+      "sha256": "8827d0e2850e47cb78fe13bdb583618be9c07dab1f20149c0918e5c399a3733c"
+    }
+  ],
+  "runtime": {
+    "engine": "llama.cpp",
+    "min_commit": "de32b268c4ad55d45f3b7b16c029f4e077f4ba74",
+    "context_limit": 4096,
+    "chat_template": "chatml",
+    "chat_template_source": "SicariusSicariiStuff/Impish_LLAMA_4B@e2e1cd304efb5c8172c6fac4f5b17bbd6bda91c9/tokenizer_config.json"
+  },
+  "license": {
+    "spdx": "Apache-2.0",
+    "notice": "GGUF repository metadata tags Apache-2.0, but the fine-tune card declares llama3.1 and the NVIDIA base model uses the NVIDIA Open Model License. See provenance review; redistribution is blocked pending a legal determination.",
+    "redistribution": "review_required",
+    "provenance_review": "pending"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "value": "5c81NrXkKBLE8ZFgOxXO6NfiMJVpMkhjpI1yWWdAMlzsVkuFX55FJtGOmAj69TMnKSaChAaVpAFs4wbwWxkrCA==",
+    "key_id": "nuxel-penguru-owner-release.pem",
+    "scope": "release"
+  },
+  "trust": "release_signed",
+  "notes": "Owner-local signed download metadata. Weights remain hosted upstream and are not redistributed. Exact-revision owner license acknowledgement and a manifest-bound on-device runtime self-test are required before READY."
+}

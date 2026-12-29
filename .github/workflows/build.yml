@@ -1,0 +1,194 @@
+name: PenGuru Squad builds
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v0.2.1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install cryptography playwright pyyaml
+      - run: bash tests/check.sh
+      - run: python tests/workflow.py
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser.py
+      - run: git archive --prefix=penguru-squad/ -o penguru-squad-v0.2.1.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source
+          path: penguru-squad-v0.2.1.zip
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: |
+          bash tests/java.sh
+      - run: bash android/penguru-squad/scripts/build-apk.sh
+      - run: |
+          python3 tests/android.py dist/android/penguru-squad-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging dist/android/penguru-squad-debug.apk > badging.txt
+          grep -F "package: name='org.nuxel.penguru' versionCode='10201' versionName='0.2.1'" badging.txt
+          cp dist/android/penguru-squad-debug.apk dist/penguru-squad-0.2.1-android-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/*.apk
+          if-no-files-found: error
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y rpm rpm2cpio cpio
+      - run: bash packaging/linux.sh deb
+      - run: bash packaging/linux.sh rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+  nuxel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y rpm rpm2cpio cpio cmake build-essential
+      - name: Build ARM64 inference and speech runtimes
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sh services/nuxel-penguru/tools/build-runtime.sh "$PWD/dist/llama" "$RUNNER_TEMP/llama"
+          sh services/nuxel-penguru/tools/build-speech.sh "$PWD/dist/speech" "$RUNNER_TEMP/whisper"
+          cp "$RUNNER_TEMP/llama/LICENSE" dist/llama/LICENSE
+          cp "$RUNNER_TEMP/whisper/LICENSE" dist/speech/LICENSE
+          (cd dist/llama && sha256sum -c SHA256SUMS)
+          LD_LIBRARY_PATH="$PWD/dist/llama" ldd dist/llama/penguru-llama-worker | tee deps.log
+          if grep -q 'not found' deps.log; then exit 1; fi
+          dist/speech/whisper-cli --help
+      - run: bash packaging/linux.sh nuxel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-nuxel
+          path: dist/*nuxel*.rpm
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install "pyinstaller>=6.11,<7"
+      - run: python -X utf8 portable/build.py
+      - run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name PenGuru --add-data "dist/portable.html:." portable/desktop.py
+      - shell: pwsh
+        run: |
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path dist/PenGuru.exe).Path)
+          $pe = [BitConverter]::ToInt32($bytes, 60)
+          if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Expected AMD64 PE" }
+          $p = Start-Process -FilePath ".\dist\PenGuru.exe" -ArgumentList "--check" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Windows self-check failed" }
+          Compress-Archive -Path dist/PenGuru.exe,LICENSE -DestinationPath dist/penguru-squad-0.2.1-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install "pyinstaller>=6.11,<7"
+      - run: |
+          python portable/build.py
+          python -m PyInstaller --clean --noconfirm --windowed --onedir --name PenGuru --osx-bundle-identifier org.nuxel.penguru --target-arch "${{ matrix.arch }}" --add-data "dist/portable.html:." portable/desktop.py
+          lipo -verify_arch "${{ matrix.arch }}" dist/PenGuru.app/Contents/MacOS/PenGuru
+          dist/PenGuru.app/Contents/MacOS/PenGuru --check
+          ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-0.2.1-macos-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-mac-${{ matrix.arch }}
+          path: dist/*.zip
+          if-no-files-found: error
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-iphone
+          path: dist/*.ipa
+          if-no-files-found: error
+  release:
+    needs: [verify, android, linux, nuxel, windows, mac, iphone]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          pattern: release-*
+          merge-multiple: true
+      - name: Check required artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          files=(
+            penguru-squad-v0.2.1.zip
+            penguru-squad_0.2.1_amd64.deb
+            penguru-squad-0.2.1-1.x86_64.rpm
+            penguru-squad-nuxel-0.2.1-1.aarch64.rpm
+            penguru-squad-0.2.1-windows-x86_64.zip
+            penguru-squad-0.2.1-macos-{x86_64,arm64}.zip
+            penguru-squad-0.2.1-android-debug.apk
+            penguru-squad-0.2.1-iphone-arm64-unsigned.ipa
+          )
+          for file in "${files[@]}"; do
+            test -s "$file"
+            case "$file" in *.zip|*.ipa|*.apk) unzip -tq "$file";; esac
+          done
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "PenGuru Squad $GITHUB_REF_NAME" --prerelease --notes "Developer builds. Android uses a fresh debug certificate. iPhone requires signing. Desktop uses a browser and optional local llama-server. Native Nuxel RPM requires explicit activation. See README before installing."

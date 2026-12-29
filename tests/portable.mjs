@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const scripts=[...fs.readFileSync('dist/portable.html','utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.equal(scripts.length,2);
+const ctx={};
+vm.runInNewContext(scripts[0][1],ctx);
+new vm.Script(scripts[1][1]);
+assert.match(ctx.respond(ctx.routeTurn('Penguru code sort in Python','squad')),/quicksort/);
+assert.equal(ctx.routeTurn('Penguru chat explain Python','squad').bird,'ChatBird');
+console.log('Portable router and embedded JavaScript PASS');

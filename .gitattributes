@@ -1,0 +1,10 @@
+*.apk binary
+*.png binary
+*.docx binary
+*.pem -text
+services/nuxel-penguru/manifests/* -text
+*.so binary
+*.sh text eol=lf
+*.java text eol=lf
+android/assets/** -text
+android/penguru-squad/res/** -text

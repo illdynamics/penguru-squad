@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="nuxel-app-id" content="org.nuxel.PenGuru">
+<meta name="description" content="PenGuru, a virtual penguin and the NUXAI AI subsystem originally designed for Nuxel, now running on Android.">
+<meta name="theme-color" content="#101b2c">
+<title>PenGuru Squad</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="../../nuxel-common/theme.css">
+<link rel="stylesheet" href="penguru.css">
+</head>
+<body>
+<script>try{const u=localStorage.getItem("nuxel-api-url");if(u)globalThis.NUXEL_API_URL=u;const t=localStorage.getItem("nuxel-penguru-token");if(t)globalThis.__NUXEL_TOKEN__=t;if(globalThis.NuxelAndroid&&typeof globalThis.NuxelAndroid.isStandalone==="function"&&globalThis.NuxelAndroid.isStandalone())globalThis.__NUXEL_BRIDGE_NO_AUTO_INIT=true;}catch(e){}</script>
+<script type="module" src="../../nuxel-common/bridge.js"></script>
+<header>
+  <div><small>NUXAI · VIRTUAL PENGUIN</small><h1>PenGuru Squad</h1></div>
+  <button id="power">Enable PenGuru</button>
+</header>
+<p id="notice" role="status" aria-live="polite">Starting the on-device engine…</p>
+<nav aria-label="PenGuru sections">
+  <button data-page="chat">Conversation</button>
+  <button data-page="models">Model library</button>
+  <button data-page="settings">Settings</button>
+  <button data-page="diagnostics">Diagnostics</button>
+</nav>
+<main>
+  <section id="chat">
+    <div class="controls">
+      <label>Assistant<select id="mode"><option value="squad">PenGuru Squad</option><option value="chatbird">Single ChatBird</option><option value="codebird">Single CodeBird</option></select></label>
+      <label>Route for next request<select id="route"><option value="">Automatic</option><option>CHAT</option><option>CODE</option><option>ASK</option></select></label>
+    </div>
+    <p class="hint">PenGuru is a virtual penguin: the most advanced AI subsystem of NUXAI, originally designed for Nuxel and now running on this Android phone. No Nuxel server, API URL or token is required. Voice transcripts are sent automatically; saying “Penguru” first works in every mic mode and strips the wake word. Say “Penguru chat” or “Penguru code” to force ChatBird or CodeBird. Generated code is never run automatically.</p>
+    <p id="wake-live" class="hint" role="status" hidden></p>
+    <div id="messages" aria-live="polite"></div>
+    <form id="compose">
+      <div class="voice-row">
+        <button id="mic" type="button" class="mic-button" aria-pressed="false"
+                aria-label="Record a request" title="Record a request">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/>
+          </svg>
+        </button>
+        <span id="mic-status" class="mic-status" role="status">Tap the mic to talk; tap it again to stop, transcribe and send.</span>
+        <label class="toggle"><input id="talkback-toggle" type="checkbox"> Talkback</label>
+        <label class="compact">Mic action
+          <select id="convo-mode">
+            <option value="toggle" selected>Stop to transcribe &amp; send</option>
+            <option value="vad">Auto-send when I stop talking</option>
+            <option value="fixed">Record 5 s, then send</option>
+          </select>
+        </label>
+        <label class="compact">End-of-speech silence
+          <select id="convo-silence">
+            <option value="500">0.50 s</option>
+            <option value="700">0.70 s</option>
+            <option value="900">0.90 s</option>
+            <option value="1200">1.20 s</option>
+            <option value="1800">1.80 s</option>
+            <option value="2500">2.50 s</option>
+          </select>
+        </label>
+      </div>
+      <label for="prompt">Message</label>
+      <textarea id="prompt" rows="4" maxlength="16000" placeholder="Ask a question, explain some code, or check the battery…" required></textarea>
+      <div class="controls">
+        <button id="send" type="submit">Send</button>
+        <button id="cancel" type="button" disabled>Stop generation</button>
+        <button id="clear" type="button">Clear conversation</button>
+        <button id="export" type="button">Export response</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="models" hidden>
+    <h2>Model library</h2>
+    <p class="hint">Downloads go directly from Hugging Face to this phone. Review the exact revision and license before installing. They run in a foreground service and keep going when the screen turns off. Downloads are verified with the pinned SHA-256 and never leave the handset after installation. The complete model set is several gigabytes, so PenGuru shows the exact total and asks you to confirm the mobile-data warning before every download.</p>
+    <p id="models-path" class="hint">Storage on this phone: …</p>
+    <div id="models-bulk"></div>
+    <div id="cards"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Runtime &amp; privacy</h2>
+
+    <h3>Engine</h3>
+    <label>Where should PenGuru run?
+      <select id="engine-mode">
+        <option value="local">On this phone (no Nuxel server)</option>
+        <option value="nuxel">Nuxel host (optional)</option>
+      </select>
+    </label>
+    <p class="hint">On-device mode keeps prompts, downloads and voice on the handset. The optional Nuxel mode is only for owners who already run the PenGuru service on a Nuxel device.</p>
+
+    <div id="local-panel">
+      <h3>On-device dependencies</h3>
+      <p class="hint">Install the runtimes you want to use. Archives are downloaded to <code>Download/PenGuru</code> when All files access is granted (or to app storage otherwise), verified, and unpacked without root. Android's built-in speech recognizer needs no download; the bundled Whisper engine is already installed and only needs the Whisper tiny.en model from the Model library. You can accept and install every runtime in one go; the total size and mobile-data warning are shown before the download starts. Downloads and unpacking continue with the screen off.</p>
+      <div id="runtimes-bulk"></div>
+      <div id="runtimes"></div>
+      <h3>Storage</h3>
+      <p id="storage-paths" class="hint">Models: …<br>Runtimes: …<br>Exports: Downloads/PenGuru</p>
+      <button id="refresh-storage" type="button">Refresh storage info</button>
+    </div>
+
+    <div id="connection-fields" hidden>
+      <h3>Nuxel connection (optional)</h3>
+      <label>Nuxel API URL<input id="api-url" type="url" inputmode="url" autocomplete="url" placeholder="http://127.0.0.1:8080/api/v1"></label>
+      <label>Launcher token<input id="api-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a launcher-minted token"></label>
+      <div class="controls">
+        <button id="connect" type="button">Save &amp; reconnect</button>
+        <button id="forget" type="button">Forget connection</button>
+      </div>
+      <p id="connection-status" class="hint">Bridge: http://127.0.0.1:8080/api/v1</p>
+      <p class="hint">Only needed for a Nuxel host. On the host, run <code>python3 services/nuxel-penguru/tools/mint-android-token.py</code> as root, then paste the printed token here. The token is bound to PenGuru and expires; re-mint it if controls report <code>launcher_token_required</code>.</p>
+    </div>
+
+    <h3>Generative backend</h3>
+    <label>Runtime preference<select id="runtime"><option value="auto">Auto — verified compatible package</option><option value="llama.cpp">llama.cpp (GGUF)</option><option value="onnxruntime-genai">ONNX Runtime GenAI</option></select></label>
+    <p>CPU · 4 threads · 4096-token context · one model worker at a time.</p>
+    <p class="hint">llama.cpp and ONNX Runtime archives can be installed above. This build also ships a built-in local responder so conversation, routing, device status and voice work immediately without a Nuxel host.</p>
+
+    <h3>Voice · on-device speech</h3>
+    <p>When the <strong>Whisper tiny.en</strong> model is installed, the Conversation mic records with PenGuru's own microphone from the first tap and transcribes on this phone. The phone's speech recognizer remains selectable in Settings and is used when Whisper is not ready. The microphone opens immediately, keeps recording until you tap again, and a long recording is not discarded while it is being transcribed. The default conversation behaviour is <strong>tap to talk, tap again to stop, transcribe and send</strong>. PenGuru never sends audio to a Nuxel host; if you explicitly select an online Android recognizer, Android may process that speech online.</p>
+    <div class="controls">
+      <button id="voice-talk" type="button">Speak a message · 5 seconds</button>
+      <button id="voice-wake" type="button">Listen for “Penguru” while open</button>
+      <button id="voice-stop" type="button" disabled>Stop microphone</button>
+    </div>
+    <p id="voice-status" role="status">Microphone closed</p>
+    <label>Conversation mic action
+      <select id="voice-mode">
+        <option value="toggle">Tap to talk · tap again to stop, transcribe &amp; send</option>
+        <option value="vad">Auto-send when I stop talking (adaptive VAD)</option>
+        <option value="fixed">Record 5 seconds, then transcribe &amp; send</option>
+      </select>
+    </label>
+    <label>End-of-speech silence (VAD)
+      <select id="voice-silence">
+        <option value="500">0.50 seconds</option>
+        <option value="700">0.70 seconds</option>
+        <option value="900">0.90 seconds</option>
+        <option value="1200">1.20 seconds</option>
+        <option value="1800">1.80 seconds</option>
+        <option value="2500">2.50 seconds</option>
+      </select>
+    </label>
+    <p class="hint">"Speak a message" always keeps the microphone open for 5 seconds, then transcribes and sends everything you said in that window. The conversation mic follows the mode above. Foreground dictation stops when you hide the app or turn PenGuru off. Speech never authorizes privileged actions.</p>
+
+    <h3>Speech engine · recognition</h3>
+    <label>Android speech recognition engine
+      <select id="speech-engine"><option value="">System default recognizer</option></select>
+    </label>
+    <p class="hint" id="speech-engine-status">Checking installed recognizers…</p>
+
+    <h3>Voice activity, commands &amp; noise</h3>
+    <label class="toggle"><input id="voice-commands" type="checkbox" checked> Voice commands (“stop”, “send it”, “Penguru stop”, “Penguru chat”, “Penguru code”)</label>
+    <label>Noise suppression
+      <select id="voice-noise">
+        <option value="auto">Auto · Android NoiseSuppressor / AGC / echo cancellation</option>
+        <option value="off">Off · raw microphone</option>
+      </select>
+    </label>
+    <p id="voice-diagnostics" class="hint" role="status">Checking adaptive VAD, noise suppression and optional Silero / RNNoise packages…</p>
+    <p class="hint">The always-available endpointing is an adaptive RMS voice-activity detector. Optional <strong>Silero VAD</strong> and <strong>RNNoise</strong> packages are listed in the Model library; Android's built-in NoiseSuppressor is used automatically when present. <strong>Whisper tiny.en</strong> is the offline fallback recognizer and is listed both under On-device dependencies (bundled engine) and Model library (downloadable model).</p>
+
+    <h3>Talkback · spoken answers</h3>
+    <p class="hint">Talkback reads PenGuru's answers aloud using an installed Android TextToSpeech engine. While SonarBird background listening is running, the foreground service owns the voice engine, so answers are still spoken with the screen off or PenGuru behind another app. It works immediately with the phone's system voices. If the phone exposes Piper or Spark-TTS as an Android TTS engine, it appears in the engine list below. The pinned Spark-TTS and Kokoro packages are also in the Model library for the on-device neural voice runtime.</p>
+    <label class="toggle"><input id="talkback-enabled" type="checkbox"> Read PenGuru answers aloud</label>
+    <label>Android talkback engine
+      <select id="talkback-engine"><option value="">System default engine</option></select>
+    </label>
+    <div class="controls">
+      <label>Speech rate<input id="talkback-rate" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+      <label>Pitch<input id="talkback-pitch" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+    </div>
+    <div class="controls">
+      <button id="talkback-test" type="button">Test talkback</button>
+      <button id="talkback-stop" type="button">Stop talking</button>
+    </div>
+    <p id="talkback-status" role="status">Checking the Android talkback engine…</p>
+
+    <h3>SonarBird background listening</h3>
+    <p class="hint">Keep PenGuru on duty after you leave the app. A persistent notification shows that the microphone is in use; say <strong>“Penguru”</strong> and then your sentence. The notification shows the partial transcript live and the sentence is finalised as soon as the adaptive VAD detects that you stopped talking. The completed answer is spoken by the foreground service through talkback, and the microphone re-arms after it finishes in wake-only mode: say <strong>“Penguru”</strong> again for every new turn. Ambient speech, music and recognizer filler are ignored between turns. Say <strong>“Penguru stop”</strong> (or tap the notification action) to stop the listener, <strong>“Penguru send”</strong> to send the sentence captured so far, and <strong>“Penguru chat”</strong> / <strong>“Penguru code”</strong> to force ChatBird or CodeBird for the next request. If the phone has no Android speech service, SonarBird falls back to the bundled Whisper tiny.en model when it is installed. The phone's Android speech service handles the audio (it may use the network); PenGuru does not send it to a Nuxel host. Android may stop the listener when battery saver is aggressive — the battery exemption below prevents that.</p>
+    <div class="controls">
+      <button id="wake-service-start" type="button">Start background listening</button>
+      <button id="wake-service-stop" type="button" disabled>Stop background listening</button>
+    </div>
+    <p id="wake-service-status" role="status">Background listening is off.</p>
+
+    <h3>Background reliability</h3>
+    <p class="hint">PenGuru checks these permissions every time it opens. The battery exemption keeps Android from stopping the microphone notification and model downloads when the screen is off. All files access lets a reinstalled APK find <code>Download/PenGuru</code> instead of downloading every model and runtime again.</p>
+    <p id="permission-status" class="hint">Checking Android permissions…</p>
+    <div class="controls">
+      <button id="permission-request" type="button">Check app permissions</button>
+      <button id="battery-exempt" type="button">Disable battery optimization</button>
+      <button id="all-files-access" type="button">Allow all files access</button>
+    </div>
+    <p id="background-status" role="status"></p>
+
+    <h3>Privacy</h3>
+    <p>Prompts and answers stay in this app's memory for the session. Model files and runtime archives are stored in this app's Android data directory. No cloud inference or telemetry. Turning PenGuru off stops downloads and workers.</p>
+
+    <h3>Approvals &amp; code</h3>
+    <p>Privileged actions and generated-code execution are unavailable. You can review and export responses.</p>
+  </section>
+
+  <section id="diagnostics" hidden>
+    <h2>Device diagnostics</h2>
+    <button id="refresh" type="button">Refresh diagnostics</button>
+    <pre id="details"></pre>
+  </section>
+</main>
+<script type="module" src="penguru.js"></script>
+</body>
+</html>

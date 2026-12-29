@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="nuxel-app-id" content="org.nuxel.PenGuru">
+<meta name="theme-color" content="#101b2c">
+<title>PenGuru Squad</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="../../nuxel-common/theme.css">
+<link rel="stylesheet" href="penguru.css">
+</head>
+<body>
+<script type="module" src="../../nuxel-common/bridge.js"></script>
+<header>
+  <div><small>NUXAI · VIRTUAL PENGUIN</small><h1>PenGuru Squad</h1></div>
+  <button id="power">Enable PenGuru</button>
+</header>
+<p id="notice" role="status" aria-live="polite">Starting the on-device engine…</p>
+<nav aria-label="PenGuru sections">
+  <button data-page="chat">Conversation</button>
+  <button data-page="models">Model library</button>
+  <button data-page="settings">Settings</button>
+  <button data-page="diagnostics">Diagnostics</button>
+</nav>
+<main>
+  <section id="chat">
+    <div class="controls">
+      <label>Assistant<select id="mode"><option value="squad">PenGuru Squad</option><option value="chatbird">Single ChatBird</option><option value="codebird">Single CodeBird</option></select></label>
+      <label>Route for next request<select id="route"><option value="">Automatic</option><option>CHAT</option><option>CODE</option><option>ASK</option></select></label>
+    </div>
+    <p class="hint">Voice transcripts send automatically. Say “Penguru chat” or “Penguru code” before your request to choose a bird. Generated code is never run automatically.</p>
+    <p id="wake-live" class="hint" role="status" hidden></p>
+    <div id="messages" aria-live="polite"></div>
+    <form id="compose">
+      <div class="voice-row">
+        <button id="mic" type="button" class="mic-button" aria-pressed="false"
+                aria-label="Record a request" title="Record a request">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/>
+          </svg>
+        </button>
+        <span id="mic-status" class="mic-status" role="status">Tap the mic to talk; tap it again to stop, transcribe and send.</span>
+        <label class="toggle"><input id="talkback-toggle" type="checkbox"> Talkback</label>
+        <label class="compact">Mic action
+          <select id="convo-mode">
+            <option value="toggle" selected>Stop to transcribe &amp; send</option>
+            <option value="vad">Auto-send when I stop talking</option>
+            <option value="fixed">Record 5 s, then send</option>
+          </select>
+        </label>
+        <label class="compact">End-of-speech silence
+          <select id="convo-silence">
+            <option value="500">0.50 s</option>
+            <option value="700">0.70 s</option>
+            <option value="900">0.90 s</option>
+            <option value="1200">1.20 s</option>
+            <option value="1800">1.80 s</option>
+            <option value="2500">2.50 s</option>
+          </select>
+        </label>
+      </div>
+      <label for="prompt">Message</label>
+      <textarea id="prompt" rows="4" maxlength="16000" placeholder="Ask a question, explain some code, or check the battery…" required></textarea>
+      <div class="controls">
+        <button id="send" type="submit">Send</button>
+        <button id="cancel" type="button" disabled>Stop generation</button>
+        <button id="clear" type="button">Clear conversation</button>
+        <button id="export" type="button">Export response</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="models" hidden>
+    <h2>Model library</h2>
+    <p class="hint">Review each pinned revision and license before downloading. Nuxel verifies the package and runs a local self-test. Bulk downloads start one at a time while this screen is open. Keep PenGuru enabled and use Wi-Fi.</p>
+    <p id="models-path" class="hint">Local model store · /var/lib/nuxel-penguru/models</p>
+    <div id="models-bulk"></div>
+    <div id="cards"></div>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Runtime &amp; privacy</h2>
+
+    <h3>Generative backend</h3>
+    <label>Runtime preference<select id="runtime"><option value="auto">Auto — verified compatible package</option><option value="llama.cpp">llama.cpp (GGUF)</option></select></label>
+    <p>CPU · 4 threads · 4096-token context · one model worker at a time.</p>
+    <h3>Beak · speech and voice packages</h3>
+    <div id="beak" hidden></div>
+    <h3>Voice · on-device speech</h3>
+    <p>Enable continuous listening above, then start a hands-free session. Say “Penguru” with every request. Say “Penguru stop” to end. Hiding the app ends the session.</p>
+    <button id="voice-loop" type="button" disabled>Start hands-free session</button>
+    <p>Select a provisioned speech backend in Nuxel Settings → PenGuru. Recording ends after ten seconds at most. Wake mode listens for one phrase while the app is visible.</p>
+    <div class="controls">
+      <button id="voice-talk" type="button">Speak a message · 5 seconds</button>
+      <button id="voice-wake" type="button">Listen for one “Penguru” request</button>
+      <button id="voice-stop" type="button" disabled>Stop microphone</button>
+    </div>
+    <p id="voice-status" role="status">Microphone closed</p>
+    <label>Conversation mic action
+      <select id="voice-mode">
+        <option value="toggle">Tap to talk · tap again to stop, transcribe &amp; send</option>
+        <option value="vad">Auto-send when I stop talking (adaptive VAD)</option>
+        <option value="fixed">Record 5 seconds, then transcribe &amp; send</option>
+      </select>
+    </label>
+    <label>End-of-speech silence (VAD)
+      <select id="voice-silence">
+        <option value="500">0.50 seconds</option>
+        <option value="700">0.70 seconds</option>
+        <option value="900">0.90 seconds</option>
+        <option value="1200">1.20 seconds</option>
+        <option value="1800">1.80 seconds</option>
+        <option value="2500">2.50 seconds</option>
+      </select>
+    </label>
+    <p class="hint">"Speak a message" always keeps the microphone open for 5 seconds, then transcribes and sends everything you said in that window. The conversation mic follows the mode above. Foreground dictation stops when you hide the app or turn PenGuru off. Speech never authorizes privileged actions.</p>
+
+    <h3>Voice activity, commands &amp; noise</h3>
+    <label class="toggle"><input id="voice-commands" type="checkbox" checked> Voice commands (“Penguru stop”, “Penguru send”, “Penguru chat”, “Penguru code”)</label>
+    <label>Noise suppression
+      <select id="voice-noise">
+        <option value="auto">Request noise suppression and echo cancellation</option>
+        <option value="off">Off · raw microphone</option>
+      </select>
+    </label>
+    <h3>Talkback · spoken answers</h3>
+    <p>Enable Piper in Beak settings and install an approved voice. Playback stays on this device.</p>
+    <label class="toggle"><input id="talkback-enabled" type="checkbox"> Read PenGuru answers aloud</label>
+    <div class="controls">
+      <label>Speech rate<input id="talkback-rate" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+    </div>
+    <div class="controls">
+      <button id="talkback-test" type="button">Test talkback</button>
+      <button id="talkback-stop" type="button">Stop talking</button>
+    </div>
+    <p id="talkback-status" role="status">Local Piper</p>
+
+    <h3>Privacy</h3>
+    <p>PenGuru uses the local launcher session. Turning it off stops workers and downloads. Use Clear to remove conversation data.</p>
+
+    <h3>Approvals &amp; code</h3>
+    <p>Privileged actions and generated-code execution are unavailable. You can review and export responses.</p>
+  </section>
+
+  <section id="diagnostics" hidden>
+    <h2>Device diagnostics</h2>
+    <button id="refresh" type="button">Refresh diagnostics</button>
+    <pre id="details"></pre>
+  </section>
+</main>
+<script type="module" src="penguru.js"></script>
+</body>
+</html>

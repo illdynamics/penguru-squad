@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+/dist/
+*.keystore
+*.jks
+*.gguf
+*.onnx
+.env
+
+android/penguru-squad/.build/
+android/penguru-squad/.signing/
+android/penguru-squad/assets/

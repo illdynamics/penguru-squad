@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {parseVoiceText} from '../pwa/nuxel-apps/penguru/voice.js';
+import {speakable} from '../pwa/nuxel-apps/penguru/talkback.js';
+import {sumBytes} from '../pwa/nuxel-apps/penguru/download-confirm.js';
+assert.deepEqual(parseVoiceText('Penguru code sort this'),{hadWake:true,mode:'codebird',rest:'sort this'});
+assert.equal(parseVoiceText('Penguru chat hello').mode,'chatbird');
+assert.equal(parseVoiceText('hello').mode,'');
+assert.equal(sumBytes([2,4]),6);
+assert.ok(!speakable('Here is code: ```js\nalert(123)\n```').includes('alert'));
+const app='pwa/nuxel-apps/penguru/';
+const html=fs.readFileSync(app+'index.html','utf8');
+for(const id of ['mic','power','prompt','mode','send','cancel','export','clear','voice-talk','voice-stop','cards','models-bulk','talkback-status','diagnostics']) assert.ok(html.includes('id="'+id+'"'),id);
+assert.ok(!html.includes('nuxel-api-url'));
+console.log('Voice routing, talkback formatting and UI checks PASS');
+for(const raw of ['[MUSIC PLAYING]','(silence)','♪','noise','[BLANK_AUDIO]'])assert.equal(parseVoiceText(raw).rest,'');
+assert.equal(parseVoiceText('[music] penguru code hey (applause)').rest,'hey');
+assert.equal(parseVoiceText('pengurus').hadWake,false);

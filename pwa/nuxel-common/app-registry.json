@@ -1,0 +1,24 @@
+{
+  "apps": [
+    {
+      "id": "org.nuxel.PenGuru",
+      "name": "PenGuru Squad",
+      "icon": "\ud83d\udc27",
+      "icon_asset": "/assets/nuxel-penguru-squad.png",
+      "color": "#236e69",
+      "category": "productivity",
+      "type": "pwa",
+      "url": "/pwa/nuxel-apps/penguru/index.html",
+      "entry": "pwa/nuxel-apps/penguru/index.html",
+      "manifest": "pwa/nuxel-apps/penguru/manifest.json",
+      "description": "Local ChatBird, CodeBird and Squad assistants",
+      "capabilities": [
+        "system:inspect",
+        "microphone"
+      ],
+      "bridge_version": "1",
+      "docked": true,
+      "status": "implemented"
+    }
+  ]
+}

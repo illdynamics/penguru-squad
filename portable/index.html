@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>PenGuru Squad</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1524;color:#edf6ff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:20px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;gap:16px}
+header,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+img{width:52px;height:52px;border-radius:14px}h1{font-size:21px;margin:0}small,#status{color:#a5bed4;font-size:13px}
+button,select,textarea{font:inherit;border:1px solid #354c65;color:inherit;background:#182a40;border-radius:12px;padding:10px 13px;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5}#send{background:#75e1c4;color:#091429;font-weight:700}
+#history{flex:1;overflow-wrap:anywhere}article{background:#172a40;padding:16px 18px;border-radius:16px;margin:12px 0;white-space:pre-wrap}
+article b{display:block;color:#78e1c5;font-size:13px;margin-bottom:6px}.mine{background:#213e56;margin-left:10%}
+form{position:sticky;bottom:0;background:#0b1524;padding:8px 0 16px}textarea{width:100%;resize:vertical;min-height:78px}footer{margin-top:8px}#send{margin-left:auto}
+</style></head>
+<body><main>
+<header><img alt="" src="data:image/png;base64,ICON_DATA"><div><h1>PenGuru Squad</h1><small>Local assistant · 0.2</small></div></header>
+<section><select id="mode" aria-label="Assistant"><option value="squad">Squad · auto</option><option value="chatbird">ChatBird</option><option value="codebird">CodeBird</option></select>
+<select id="engine" aria-label="Engine"><option value="rules">Built-in rules</option><option id="neural" value="model">Local llama-server</option></select>
+<label><input type="checkbox" id="talk"> Read aloud</label></section>
+<div id="status" role="status"></div>
+<div id="history" role="log"></div>
+<form><textarea id="prompt" aria-label="Message" maxlength="8000" placeholder="Ask a question or try “Penguru code sort in Python”" required></textarea>
+<footer><button id="clear" type="button">Clear</button><button id="stop" type="button">Stop</button><button id="send">Send</button></footer></form>
+</main><script>
+/*ROUTER*/
+</script><script>
+const el=id=>document.getElementById(id);
+const apple=window.webkit?.messageHandlers?.generate;
+if(apple)el('neural').textContent='Apple on-device model';
+function info(){
+ el('status').textContent=el('engine').value==='rules'?'Offline patterns and code examples · no neural model loaded':apple?'Requires Apple Intelligence and a supported device':'ChatBird uses 127.0.0.1:8081 · CodeBird uses 127.0.0.1:8082';
+}
+el('engine').onchange=info;info();
+function message(name,value,mine=false){
+ const box=document.createElement('article'), label=document.createElement('b');
+ label.textContent=name;box.append(label,document.createTextNode(value));if(mine)box.className='mine';
+ el('history').append(box);box.scrollIntoView({block:'end'});
+}
+let pending=null;
+function stop(){pending?.abort();pending=null;el('send').disabled=false;window.speechSynthesis?.cancel();info()}
+el('stop').onclick=stop;
+el('clear').onclick=()=>{stop();el('history').replaceChildren();el('prompt').value=''};
+document.querySelector('form').onsubmit=async ev=>{
+ ev.preventDefault();if(pending)return;
+ const input=el('prompt').value.trim();if(!input)return;
+ const turn=routeTurn(input,el('mode').value);
+ const model=el('engine').value==='model';
+ message('You',input,true);el('prompt').value='';
+ const token=new AbortController();pending=token;el('send').disabled=true;
+ el('status').textContent='Processing locally…';
+ try{
+ let answer;
+ if(!model)answer=respond(turn);
+ else if(apple)answer=await apple.postMessage(turn);
+ else{
+ const r=await fetch('generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(turn),signal:token.signal});
+ const data=await r.json();if(!r.ok)throw Error(data.error);answer=data.answer;
+ }
+ if(token!==pending)return;
+ message(turn.bird+' · '+(model?'local model':'rules'),answer);
+ if(el('talk').checked && window.speechSynthesis){
+ const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('en'));
+ if(voice){const u=new SpeechSynthesisUtterance(answer);u.voice=voice;speechSynthesis.speak(u)}
+ else message('Talkback','No local English voice is available.');
+ }
+ }catch(e){if(token===pending)message('Engine unavailable',String(e.message||e))}
+ finally{if(token===pending){pending=null;el('send').disabled=false;info()}}
+};
+</script></body></html>
