@@ -25,3 +25,12 @@ Nuxel uses separate control and download services. The launcher binds app identi
 Back up user settings and conversations privately. Retain the prior installers and their hashes. Keep the recovered Android installation. In-place updates require the original signing identity and an accepted version code. Use a fresh test profile or emulator for differently signed debug APKs. Do not remove the reference app. Private imports are app data and disappear on uninstall.
 
 On Linux use the native package manager to upgrade, reinstall the prior package or remove it. On Windows and macOS close the app and replace the portable bundle. Retain external models. For iOS use the matching signed identity and provisioning profile. On Nuxel stop both services and the user listener before applying the RPM. Preserve the activation receipt. Use rollback-device.py with that receipt before removing the RPM. The rollback checks for later edits. Reconcile any changes before continuing. Full device upgrade and rollback remain unqualified.
+
+
+## Publication checkpoint
+
+The developer prerelease is at
+https://github.com/illdynamics/penguru-squad/releases/tag/v0.2.4. Download the
+nine payloads with `SHA256SUMS` and `BUILD.txt` from that release, verify with
+`sha256sum -c SHA256SUMS`, and compare `BUILD.txt` with tag object
+`54296c6` / commit `dd29c23`. The tag was preserved rather than retargeted.

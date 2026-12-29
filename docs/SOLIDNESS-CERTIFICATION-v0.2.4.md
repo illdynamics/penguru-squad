@@ -48,3 +48,29 @@ These are estimates of demonstrated scope, not percentages of passing tests. The
 | Release readiness | 90 | 89 | Suitable for developer evaluation subject to hosted checks. No production credentials |
 
 The [README](../README.md) lists all eight platform capabilities. Linux desktop packages and hosted Windows and Mac self-checks exercise startup. iPhone is an unsigned build only. Nuxel is a native overlay that requires explicit application. No physical target is certified by this report.
+
+
+## Final publication and local evidence
+
+- The pre-existing `v0.2.4` tag was not moved; tag object `54296c6` points at
+  `dd29c23`. Its developer prerelease remains at
+  https://github.com/illdynamics/penguru-squad/releases/tag/v0.2.4 with nine
+  payloads, `SHA256SUMS` and `BUILD.txt` (eleven assets). All eleven downloaded
+  assets passed `sha256sum -c SHA256SUMS`; `BUILD.txt` records run
+  `52594280463`.
+- The final source checkpoint passed local `tests/workflow.py`, `tests/check.sh`,
+  Java tests, both Playwright browser checks, recovery checks, portable model
+  checks and the `PENGURU_CYCLES=1200` endurance run (8.532 s, 32 concurrent
+  submissions, 48 injected exceptions, 48 cancellations, zero pending requests,
+  threads 1 -> 1; descriptor count unavailable on macOS).
+- Hosted [`52607609402`](https://github.com/illdynamics/penguru-squad/actions/runs/52607609402)
+  passed all seven build jobs plus the independent integrity job, including
+  the API 35 emulator startup smoke test and Linux native inference fixture.
+  Later documentation and workflow checkpoint runs are recorded by GitHub
+  Actions and do not retroactively change the published tag.
+- Real local inference: after compiling pinned llama.cpp `de32b268`, the
+  portable model test generated twice from the SHA-256 verified SmolLM2
+  `2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d` GGUF.
+  This is x86_64/arm64 host evidence, not a physical Android or Nuxel handset
+  claim. Device signing continuity, iOS provisioning, 4B model execution,
+  battery/thermal soak and Nuxel acoustic qualification remain open.

@@ -90,3 +90,45 @@ main matrix and independent integrity job, then create `v0.2.4` and publish the
 nine-payload prerelease through the existing tag-only workflow. Do not claim
 Android physical-device inference, Nuxel physical audio/battery, or iOS
 provisioning from these host evidence points.
+
+
+## Final v0.2.4 integration checkpoint
+
+- PR #1 (`verify-v0.2.3-integrity`) was already merged on the hosted
+  repository at `ecd962c`; its nine-artifact integrity gate, inference checks,
+  endurance tooling and historical v0.2.3 reports are present in the current
+  tree. PR #2 supplied the PNG logo; PR #3 supplied the R2 Android and
+  inference work.
+- `67687f2` restored `VERSION`, package metadata and Android `versionCode`
+  10204/`versionName` 0.2.4, made the tag guard and release dependency inventory
+  version-derived, removed the release script's Bash 4-only `mapfile` use,
+  and added a source-audit step. Workflow fixture: exit 0.
+- `7a34588`, `cb927da`, `a9251fc` hardened durable model staging, rejected
+  duplicate/late worker events and late nonzero statuses, preserved private
+  record-directory semantics, and added a private Nuxel background-session
+  marker with cleanup. `tests/test_worker_protocol.py`: 15 tests PASS.
+- `a814e96` synchronized the README/changelog at v0.2.4; `07986ab` and
+  `457af80` made release repair idempotent while preserving an already
+  published tag/release and extended the workflow fixture accordingly.
+- Hosted run [52607609402](https://github.com/illdynamics/penguru-squad/actions/runs/52607609402)
+  (commit `67687f2`) passed verify, Android API 35 emulator smoke test, Linux
+  native portable inference, Nuxel ARM64 runtime, Windows, macOS Intel,
+  macOS Apple Silicon and the independent nine-file integrity job. Later
+  commits retain the same workflow contract and have their own queued runs.
+- Local browser checks passed with Playwright Chromium (`tests/browser.py`,
+  `tests/portable_browser.py`). Local endurance `PENGURU_CYCLES=1200` passed
+  in 8.532 s with 32 concurrent submissions, 48 injected exceptions, 48
+  cancellations, zero pending requests and stable thread count. macOS has no
+  `/proc/self/fd`, so descriptor count is not claimed locally.
+- After building the pinned host shared library, `tests/portable_inference.py`
+  completed two real SmolLM2 generations from the hash-verified
+  `2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d` fixture.
+  The larger 4B model download was not retained; Android physical ARM64 and
+  Nuxel handset runtime remain hardware gates.
+- Existing tag `v0.2.4` and prerelease were preserved (no silent retarget):
+  tag object `54296c6`, commit `dd29c23`, release
+  https://github.com/illdynamics/penguru-squad/releases/tag/v0.2.4. All eleven
+  release assets downloaded and `sha256sum -c SHA256SUMS` passed; `BUILD.txt`
+  records commit `dd29c23` and run `52594280463`. The release is a developer
+  prerelease; physical device, signing-continuity and production qualification
+  remain explicit limitations.
