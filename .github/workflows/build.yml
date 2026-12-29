@@ -211,7 +211,7 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
   iphone:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
