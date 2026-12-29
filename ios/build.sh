@@ -24,7 +24,7 @@ info=dict(CFBundleIdentifier='org.nuxel.penguru', CFBundleName='PenGuru',CFBundl
 (p/'Info.plist').write_bytes(plistlib.dumps(info))
 PY
 plutil -lint "$app/Info.plist"
-lipo -verify_arch arm64 "$app/PenGuru"
+lipo "$app/PenGuru" -verify_arch arm64
 if codesign -dv "$app/PenGuru" 2>/dev/null; then codesign --remove-signature "$app/PenGuru"; fi
 out="$PWD/dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa"
 rm -f "$out"

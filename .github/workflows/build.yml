@@ -74,7 +74,7 @@ jobs:
             rm -rf "$tmp"
           fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          (yes || true) | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
       - run: bash tests/java.sh
@@ -189,7 +189,7 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           python portable/build.py
           python -m PyInstaller --clean --noconfirm --windowed --onedir --name PenGuru --osx-bundle-identifier org.nuxel.penguru --target-arch "${{ matrix.arch }}" --add-data "dist/portable.html:." portable/desktop.py
-          lipo -verify_arch "${{ matrix.arch }}" dist/PenGuru.app/Contents/MacOS/PenGuru
+          lipo dist/PenGuru.app/Contents/MacOS/PenGuru -verify_arch "${{ matrix.arch }}"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" dist/PenGuru.app/Contents/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version}" dist/PenGuru.app/Contents/Info.plist
           dist/PenGuru.app/Contents/MacOS/PenGuru --check
