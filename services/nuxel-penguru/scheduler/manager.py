@@ -35,6 +35,7 @@ class Scheduler:
         self.per_model = dict(config.get("per_model_engine") or {})
         self.loaded_model: Optional[str] = None
         self.loaded_variant: Optional[str] = None
+        self.loaded_revision: Optional[str] = None
         self.loaded_engine: Optional[str] = None
         self.loaded_provider = "CPU"
         self.active_request: Optional[str] = None
@@ -51,6 +52,7 @@ class Scheduler:
             "per_model_engine": dict(self.per_model),
             "loaded_model": self.loaded_model,
             "loaded_variant": self.loaded_variant,
+            "loaded_revision": self.loaded_revision,
             "engine": self.loaded_engine,
             "provider": self.loaded_provider,
             "active_request": self.active_request,
@@ -166,11 +168,11 @@ class Scheduler:
                 return res
             m = res["manifest"]
             if (self.loaded_model == model_id and self.loaded_variant == m["variant_id"]
-                    and self._runtime is not None):
+                    and self.loaded_revision == m["source_revision"] and self._runtime is not None):
                 self.lifecycle.set("ACTIVE")
                 return {"ok": True, "manifest": m, "engine": res["engine"],
                         "warm": True, "provider": self.loaded_provider}
-            if self.loaded_model and self.loaded_model != model_id:
+            if self.loaded_model:
                 self._drain_unload()
             self.lifecycle.set("LOADING")
             rt = self.runtimes[res["engine"]]
@@ -183,6 +185,7 @@ class Scheduler:
             self._runtime = rt
             self.loaded_model = model_id
             self.loaded_variant = m["variant_id"]
+            self.loaded_revision = m["source_revision"]
             self.loaded_engine = res["engine"]
             self.lifecycle.set("ACTIVE")
             return {"ok": True, "manifest": m, "engine": res["engine"],
@@ -210,6 +213,7 @@ class Scheduler:
                     self._runtime = None
             self.loaded_model = None
             self.loaded_variant = None
+            self.loaded_revision = None
             self.loaded_engine = None
             if self.lifecycle.state not in ("DISABLED",):
                 try:

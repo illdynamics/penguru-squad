@@ -2,7 +2,10 @@ from pathlib import Path
 import yaml,subprocess,re
 doc=yaml.load(Path('.github/workflows/build.yml').read_text(),Loader=yaml.BaseLoader)
 jobs=doc['jobs']
-assert set(jobs['release']['needs'])==set(jobs)-{'release'}
+assert jobs['release']['needs'] == 'integrity'
+assert set(jobs['integrity']['needs']) == set(jobs) - {'release', 'integrity'}
+assert 'if' not in jobs['integrity']
+assert 'sha256sum -c SHA256SUMS' in jobs['release']['steps'][-1]['run']
 assert len(jobs['mac']['strategy']['matrix']['include'])==2
 for name,job in jobs.items():
     for step in job['steps']:
@@ -19,3 +22,30 @@ assert 'Skipping' not in startup
 assert jobs['release']['steps'][0]['uses'].startswith('actions/checkout@')
 archive = next(s['run'] for s in jobs['verify']['steps'] if 'git archive' in s.get('run',''))
 assert archive.index('mkdir -p dist') < archive.index('git archive')
+
+# Exercise the exact publication selection with temporary files and no network.
+import os, tempfile, zipfile
+version = Path('VERSION').read_text().strip()
+check = next(step['run'] for step in jobs['integrity']['steps'] if 'run' in step)
+publish = jobs['release']['steps'][-1]['run'].split('gh release create')[0]
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / 'VERSION').write_text(version)
+    packages = root / 'packages'
+    packages.mkdir()
+    env = dict(os.environ, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',
+               GITHUB_SERVER_URL='https://example.invalid', GITHUB_REPOSITORY='fixture', GITHUB_RUN_ID='1')
+    def execute(script, expected):
+        result = subprocess.run(['bash','-c',script],cwd=root,env=env,capture_output=True,timeout=10)
+        assert (result.returncode == 0) == expected, result.stderr
+    execute(check, False)
+    names = re.findall(r'^  "(penguru-squad[^"]+)"',check,re.M)
+    assert len(set(names)) == 9
+    for name in names:
+        with zipfile.ZipFile(packages / name.replace('${version}', version),'w') as archive:
+            archive.writestr('fixture', b'test')
+    execute(check, True)
+    execute(publish, True)
+    (packages / names[0].replace('${version}', version)).write_bytes(b'changed')
+    execute(publish, False)
+print('Missing artifact, nine-file checksum and post-check mutation gates PASS')

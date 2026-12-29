@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.llama_cpp.adapter import LlamaCppRuntime
 
 
+from common.runtime_api import RuntimeProfile, RuntimeError_
+
+
 class WorkerProtocolTests(unittest.TestCase):
     def events(self, script):
         process = subprocess.Popen([sys.executable, '-c', script], stdout=subprocess.PIPE,
@@ -36,6 +39,32 @@ class WorkerProtocolTests(unittest.TestCase):
         result = self.events('raise SystemExit(7)')
         self.assertEqual(result[0]['code'], 'worker_exit')
         self.assertIn('status 7', result[0]['detail'])
+
+    def test_self_test_requires_real_output(self):
+        rt = LlamaCppRuntime(runner=False)
+        profile = RuntimeProfile("llama.cpp", "GGUF")
+        events = [{"event": "loaded", "architecture": "llama"},
+                  {"event": "token", "text": "OK"}, {"event": "done", "generated_tokens": 1}]
+        for stream, expected in [(events, "pass"), (events[1:], "fail"),
+                                 (events[::2], "fail"), (events[:-1], "fail")]:
+            with patch.object(rt, "_run_job", return_value=stream):
+                result = rt.self_test({"architecture": "llama"}, "fixture", profile)
+                self.assertEqual(result["result"], expected)
+
+    def test_resource_limits_before_spawn(self):
+        rt = LlamaCppRuntime(runner=False)
+        for opts in (dict(threads=0), dict(context_limit=65536), dict(memory_budget_bytes=32)):
+            with patch.object(rt, "_spawn") as spawn, self.assertRaises(RuntimeError_):
+                rt.load({"files": [{"size_bytes": 64}]}, "fixture", RuntimeProfile("llama.cpp", "GGUF", **opts))
+            spawn.assert_not_called()
+
+    def test_late_crash_invalidates_load(self):
+        rt = LlamaCppRuntime(runner=False)
+        events = [{"event": "loaded", "architecture": "llama"}, {"event": "done"},
+                  {"event": "error", "code": "worker_exit"}]
+        with patch.object(rt, "_run_job", return_value=events), self.assertRaises(RuntimeError_):
+            rt.load({"architecture": "llama"}, "fixture", RuntimeProfile("llama.cpp", "GGUF"))
+        self.assertIsNone(rt._loaded)
 
     def test_stalled_worker_is_killed(self):
         timer = threading.Timer
