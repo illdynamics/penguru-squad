@@ -191,8 +191,7 @@ jobs:
           python portable/build.py
           python -m PyInstaller --clean --noconfirm --windowed --onedir --name PenGuru --osx-bundle-identifier org.nuxel.penguru --target-arch "${{ matrix.arch }}" --add-data "dist/portable.html:." portable/desktop.py
           lipo dist/PenGuru.app/Contents/MacOS/PenGuru -verify_arch "${{ matrix.arch }}"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" dist/PenGuru.app/Contents/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version}" dist/PenGuru.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string ${version}" -c "Add :CFBundleVersion string ${version}" dist/PenGuru.app/Contents/Info.plist
           dist/PenGuru.app/Contents/MacOS/PenGuru --check
           ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-${version}-macos-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
