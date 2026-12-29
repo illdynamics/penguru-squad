@@ -13,10 +13,10 @@ def write_json(path, data):
     parent_stat = os.lstat(parent)
     if stat.S_ISLNK(parent_stat.st_mode) or not stat.S_ISDIR(parent_stat.st_mode):
         raise ValueError("refusing untrusted record directory")
-    if not hasattr(os, "O_DIRECTORY"):
-        directory = os.open(parent, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    else:
-        directory = os.open(parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    directory = os.open(
+        parent,
+        getattr(os, "O_DIRECTORY", os.O_RDONLY) | getattr(os, "O_NOFOLLOW", 0),
+    )
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
         try:
