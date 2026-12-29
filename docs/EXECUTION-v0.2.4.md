@@ -19,3 +19,16 @@ Compiled llama.cpp de32b268 on Linux x86_64. The SHA-256 verified 135M
 SmolLM2 Q4_K_M fixture completed 80 requests and 40 first-token cancellations
 in 52.408 seconds (tests/gguf.py, exit 0). No weights committed.
 Nine protocol tests and seven storage tests passed. Next integrate Android.
+
+ce95410 (run 52584385225) hardened production generation and storage.
+The longer host workload ran 2,500 ASK and server cycles, 100 injected
+controller exceptions and 100 cancellations in 92.847 seconds, exit 0.
+Descriptors stayed at 5, threads at 1 and pending requests at zero.
+Peak RSS rose from 29,472 to 32,296 KiB. State grew from 16,384 to
+864,256 bytes. Slow-client disconnect noise was subsequently handled.
+
+Android NDK r27c produced a 4,981,664-byte arm64-v8a executable. Local
+SDK 35 compilation, D8, debug signing and APK payload tests passed.
+UI routing uses a native import picker and a separate verified GGUF worker.
+The local host has no KVM. CI requests a fresh x86_64 emulator for startup.
+Next verify hosted results and Nuxel background listening.

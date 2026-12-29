@@ -19,3 +19,11 @@ with zipfile.ZipFile(reference) as original:
                 assert apk.read(name)==original.read(name),name
 assert len(list((base/'src').rglob('*.java')))==11
 print('Android reference, 14 assets, both native libraries and Java inventory PASS')
+if len(sys.argv)>1:
+    with zipfile.ZipFile(sys.argv[1]) as apk:
+        worker=apk.read('lib/arm64-v8a/libpenguru-local.so')
+        assert worker[:6]==b'\x7fELF\x02\x01' and int.from_bytes(worker[18:20],'little')==183
+        assert apk.read('assets/extensions/llama-LICENSE')
+        assert b'withGguf(' in apk.read('assets/extensions/local-engine.js')
+        assert b'PenGuruGguf' in apk.read('classes.dex')
+    print('Bundled ARM64 GGUF worker and Android bridge PASS')

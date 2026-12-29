@@ -60,6 +60,9 @@ if build.exists():
 (build / 'dex').mkdir()
 PY
 
+python3 "$ROOT/android/local/stage.py" "$BUILD"
+test -s "$OUTDIR/libpenguru-local.so"
+cp "$OUTDIR/llama-LICENSE" "$BUILD/extra/extensions/"
 echo "==> aapt2 compile"
 "$BT/aapt2" compile --dir "$HERE/res" -o "$BUILD/res.zip"
 
@@ -68,7 +71,7 @@ echo "==> aapt2 link"
   -o "$BUILD/base.apk" \
   -I "$PLATFORM" \
   --manifest "$HERE/AndroidManifest.xml" \
-  -A "$HERE/assets" \
+  -A "$HERE/assets" -A "$BUILD/extra" \
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
@@ -78,7 +81,7 @@ echo "==> aapt2 link"
   "$BUILD/res.zip"
 
 echo "==> javac"
-find "$HERE/src" "$BUILD/gen" -name '*.java' -print > "$BUILD/sources.txt"
+find "$BUILD/integrated" "$BUILD/gen" -name '*.java' -print > "$BUILD/sources.txt"
 javac -Xlint:-options --release 8 -classpath "$PLATFORM" -d "$BUILD/classes" @"$BUILD/sources.txt"
 
 echo "==> d8"
@@ -101,6 +104,8 @@ for abi in arm64-v8a x86_64; do
   chmod 755 "$dest"
   (cd "$BUILD" && zip -q "$BUILD/unaligned.apk" "lib/$abi/libwhisper-cli.so")
 done
+install -m 755 "$OUTDIR/libpenguru-local.so" "$BUILD/lib/arm64-v8a/libpenguru-local.so"
+(cd "$BUILD" && zip -q "$BUILD/unaligned.apk" lib/arm64-v8a/libpenguru-local.so)
 "$BT/zipalign" -f -P 16 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
 
 # Keep the debug identity outside the disposable build directory so repeated

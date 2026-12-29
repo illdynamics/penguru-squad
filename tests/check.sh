@@ -10,6 +10,7 @@ for t in services/nuxel-penguru/tests/test*.py; do echo "Running $t"; python3 "$
 python3 tests/controller.py
 for file in pwa/nuxel-apps/{settings,penguru}/*.js pwa/nuxel-common/bridge.js android/assets/public/pwa/{nuxel-apps/penguru,nuxel-common}/*.js; do node --check "$file"; done
 node tests/ui.mjs
+node tests/android-local.mjs
 node tests/downloads.mjs
 python3 tests/parity.py
 for f in android/penguru-squad/scripts/*.sh packaging/*.sh ios/*.sh; do bash -n "$f"; done

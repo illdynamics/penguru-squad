@@ -62,7 +62,15 @@ jobs:
           sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
       - run: bash tests/java.sh
+      - name: Build pinned standalone ARM64 GGUF worker
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash android/local/build.sh "$RUNNER_TEMP/llama-android"
       - run: bash android/penguru-squad/scripts/build-apk.sh
+      - name: Smoke-test a fresh API 35 x86_64 emulator
+        run: bash tests/emulator.sh
       - run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
