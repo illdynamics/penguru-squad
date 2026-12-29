@@ -15,10 +15,11 @@ def write_json(path, data):
             old = os.lstat(path)
             if not stat.S_ISREG(old.st_mode):
                 raise ValueError("refusing non-regular record")
-            mode = old.st_mode & 0o600
+            mode = old.st_mode & 0o600 or 0o600
         except FileNotFoundError:
             mode = 0o600
         stream = tempfile.NamedTemporaryFile(mode="w", dir=parent, delete=False)
+        os.fchmod(stream.fileno(), 0o600)
         try:
             with stream:
                 json.dump(data, stream, allow_nan=False)
