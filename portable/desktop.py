@@ -55,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raw = response.read(2**20 + 1)
             if len(raw) > 2**20: raise ValueError()
             answer=json.loads(raw)['choices'][0]['message']['content']
-            if not isinstance(answer,str):raise ValueError()
+            if not isinstance(answer,str) or not answer.strip():raise ValueError()
             self.reply(200,json.dumps(dict(answer=answer)).encode())
         except (OSError,http.client.HTTPException,ValueError,KeyError,IndexError,TypeError,RecursionError):
             self.reply(502,json.dumps(dict(error=f'Start llama-server on 127.0.0.1:{port} with the {bird} GGUF.')).encode())

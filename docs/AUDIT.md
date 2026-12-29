@@ -1,3 +1,9 @@
+# PenGuru Squad 0.2.5
+
+[Current scope](SOLIDNESS-CERTIFICATION-v0.2.5.md) · [Platform differences](RELEASE-v0.2.5.md)
+
+## Historical audit
+
 # PenGuru Squad 0.2.4 audit
 
 [Current qualification results](SOLIDNESS-CERTIFICATION-v0.2.4.md) · [Release and upgrade guide](RELEASE-v0.2.4.md) · [Execution ledger](EXECUTION-v0.2.4.md)

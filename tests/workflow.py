@@ -2,7 +2,7 @@ from pathlib import Path
 import yaml,subprocess,re
 doc=yaml.load(Path('.github/workflows/build.yml').read_text(),Loader=yaml.BaseLoader)
 jobs=doc['jobs']
-assert jobs['release']['needs'] == 'integrity'
+assert jobs['release']['needs'] == ['integrity','tag']
 assert set(jobs['integrity']['needs']) == set(jobs) - {'release', 'integrity', 'tag'}
 assert 'if' not in jobs['integrity']
 assert jobs['tag']['needs'] == 'integrity'
@@ -20,7 +20,7 @@ for name,job in jobs.items():
 print('Workflow YAML, dependencies and shell syntax PASS')
 mac = jobs['mac']
 assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
-    'arm64': 'macos-latest', 'x86_64': 'macos-15-intel'}
+    'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
 startup = next(s['run'] for s in mac['steps'] if '--check' in s.get('run',''))
 assert 'test "$(uname -m)" = "${{ matrix.arch }}"' in startup
 assert 'Skipping' not in startup
@@ -32,16 +32,16 @@ assert archive.index('mkdir -p dist') < archive.index('git archive')
 import os, tempfile, zipfile
 version = Path('VERSION').read_text().strip()
 check = next(step['run'] for step in jobs['integrity']['steps'] if 'run' in step)
-publish = jobs['release']['steps'][-1]['run'].split('gh release create')[0]
+publish = jobs['release']['steps'][-1]['run'].split('test "$(gh api')[0]
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     (root / 'VERSION').write_text(version)
     (root/'docs').mkdir()
-    inventory = Path('docs/DEPENDENCIES-v0.2.4.txt')
+    inventory = Path('docs/DEPENDENCIES-v0.2.5.txt')
     (root/inventory).write_bytes(inventory.read_bytes())
     packages = root / 'packages'
     packages.mkdir()
-    env = dict(os.environ, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',
+    env = dict(os.environ, GITHUB_REF='refs/tags/v'+version, GITHUB_REF_NAME='v'+version, GITHUB_SHA='fixture',
                GITHUB_SERVER_URL='https://example.invalid', GITHUB_REPOSITORY='fixture', GITHUB_RUN_ID='1')
     def execute(script, expected):
         result = subprocess.run(['bash','-c',script],cwd=root,env=env,capture_output=True,timeout=10)
@@ -53,6 +53,10 @@ with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(packages / name.replace('${version}', version),'w') as archive:
             archive.writestr('fixture', b'test')
     execute(check, True)
+    execute(publish, True)
+    env.update(GITHUB_REF_NAME='v9.9.9')
+    execute(publish, False)
+    env.update(GITHUB_REF='refs/heads/main', GITHUB_REF_NAME='main')
     execute(publish, True)
     (packages / names[0].replace('${version}', version)).write_bytes(b'changed')
     execute(publish, False)

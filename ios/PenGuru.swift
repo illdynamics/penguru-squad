@@ -7,11 +7,17 @@ import FoundationModels
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     var window: UIWindow?
+    private let mic = LocalVoice()
+    private var generation: Task<Void, Never>?
+    func applicationDidEnterBackground(_ application: UIApplication) { mic.stop() }
     private var running = false
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "generate")
+        for name in ["microphone", "shareText", "cancel"] {
+            config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: name)
+        }
         let browser = WKWebView(frame: .zero, configuration: config)
         browser.navigationDelegate = self
         let controller = UIViewController()
@@ -33,7 +39,23 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
 
     func userContentController(_ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame, message.name == "generate",
+        guard message.frameInfo.isMainFrame else { replyHandler(nil, "Main frame required"); return }
+        if message.name == "microphone" {
+            if message.body as? String == "stop" { mic.stop(); replyHandler(true, nil) }
+            else if message.body as? String == "start" { mic.start(replyHandler) }
+            else { replyHandler(nil, "Invalid microphone command") }
+            return
+        }
+        if message.name == "cancel" { generation?.cancel(); replyHandler(true, nil); return }
+        if message.name == "shareText", let text = message.body as? String,
+           let controller = window?.rootViewController {
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = controller.view
+            controller.present(sheet, animated: true)
+            replyHandler(true, nil)
+            return
+        }
+        guard message.name == "generate",
               let fields = message.body as? [String:String],
               let text = fields["text"], !text.isEmpty, text.count <= 8000,
               let bird = fields["bird"], ["ChatBird","CodeBird"].contains(bird), !running else {
@@ -42,11 +64,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), case .available = SystemLanguageModel.default.availability {
             running = true
-            Task { @MainActor in
+            generation = Task { @MainActor in
                 defer { self.running = false }
                 do {
                     let session = LanguageModelSession(instructions: "You are PenGuru, a local \(bird) assistant. Do not claim to execute actions.")
                     let reply = try await session.respond(to: text)
+                    try Task.checkCancellation()
                     replyHandler(reply.content, nil)
                 } catch { replyHandler(nil, error.localizedDescription) }
             }

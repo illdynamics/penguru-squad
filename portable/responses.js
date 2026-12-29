@@ -1,11 +1,10 @@
 function routeTurn(input, mode) {
-  const match=input.match(/^(?:hey\s+)?pen[ -]?guru\b[\s,:-]*(?:(chat(?:bird)?|code(?:bird)?|squad)\b[\s,:-]*)?(.*)$/is);
-  const text=match?.[2]||input;
-  const forced=match?.[1]?.toLowerCase();
-  if(forced)mode=forced==='squad'?'squad':forced.replace(/bird$/,'')+'bird';
-  return {text,bird:routeFor(text,mode)==='CODE'?'CodeBird':'ChatBird'};
+  const spoken = /^(?:hey |hi |ok |okay )?p(?:en|eng|ing|ang)/i.test(input) && !input.includes('\n') ? parseVoiceText(input) : null;
+  const text = spoken?.hadWake && spoken.rest ? spoken.rest : input;
+  return {text,bird:routeFor(text,spoken?.mode || mode)==='CODE'?'CodeBird':'ChatBird'};
 }
 function respond({text,bird}){
+  if(identityQuestion(text))return PENGURU_IDENTITY;
   if(bird==='CodeBird')return codeReply(text);
   if(/\b(time|date|today)\b/i.test(text))return new Date().toLocaleString();
   if(/\b(hi|hello|who are you|help)\b/i.test(text))return 'I’m PenGuru. I can route coding requests, show offline examples and tell the time. Select a local model for open-ended conversation.';
