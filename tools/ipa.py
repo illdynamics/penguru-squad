@@ -78,15 +78,33 @@ def certify(ipa: Path, version: str) -> None:
         # The app must carry the statically linked native inference engine.
         # Swift strips unreferenced symbols, so check the exported bindings and
         # link-time artefacts instead of a single symbol name.
-        symbols = run('nm', '-g', str(binary))
-        text = binary.read_text(errors='ignore')
-        assert re.search(r'pg_generate|llama_model_load', symbols + text), 'native inference entry points missing'
+        symbols = subprocess.run(['nm', '-g', str(binary)], capture_output=True, text=True)
+        def has_symbol(text: str) -> bool:
+            return bool(re.search(r'pg_generate|llama_model_load', text))
+
+        symbols = subprocess.run(['nm', '-g', str(binary)], capture_output=True, text=True)
+        found = symbols.returncode == 0 and has_symbol(symbols.stdout)
+        if not found:
+            # llvm-nm is the fallback on runners where nm cannot read arm64.
+            llvm = shutil.which('llvm-nm') or shutil.which('llvm-nm-18')
+            if llvm:
+                out = subprocess.run([llvm, '-g', str(binary)], capture_output=True, text=True)
+                found = has_symbol(out.stdout)
+            if not found:
+                # Last resort: the executable still contains the linked symbol
+                # names even when the host nm lacks arm64 support.
+                blob = binary.read_bytes()
+                found = b'pg_generate' in blob or b'llama_model_load' in blob
+        if not found:
+            raise SystemExit('native inference entry points missing')
         otool = run('otool', '-L', str(binary))
         assert 'libswift' in otool or 'Foundation' in otool or 'UIKit' in otool, 'not a linked iOS app'
 
         # Signature state is reported, never fabricated.
         sig = subprocess.run(['codesign', '-dv', str(app)], capture_output=True, text=True)
         signed = 'Signature=adhoc' in sig.stderr or 'Authority=' in sig.stderr
+        # codesign -dv prints to stderr and exits 1 for an unsigned bundle on
+        # some hosts; only an actual Signature/Authority line counts as signed.
         print(f'IPA signed={signed} (unsigned developer build accepted)')
 
 
