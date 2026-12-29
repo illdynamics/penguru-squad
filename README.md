@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./penguru-squad-logo.webp" width="520" alt="PenGuru Squad — Local AI Architecture">
+  <img src="./penguru-squad-logo.png" width="520" alt="PenGuru Squad — Local AI Architecture">
 </p>
 
 [![CI/CD](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/illdynamics/penguru-squad/actions/workflows/build.yml)

@@ -4,7 +4,9 @@ set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' "$image"
-echo no | avdmanager create avd --name squad-ci --package "$image"
+rm -rf "$HOME/.android/avd/squad-ci.avd" "$HOME/.android/avd/squad-ci.ini"
+printf 'no\n' | avdmanager create avd --force --name squad-ci --package "$image" --device pixel_6
+avdmanager list avd | grep -F 'squad-ci'
 if [[ ! -w /dev/kvm ]]; then
   sudo apt-get install -y acl
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
