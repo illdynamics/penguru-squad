@@ -10,7 +10,9 @@ with server(Path('dist/portable.html')) as srv:
         c=http.client.HTTPConnection(srv.host,timeout=3)
         c.request(method,path,json.dumps(dict(bird=bird,text='test')),{'Origin':origin,'Content-Type':'application/json'})
         r=c.getresponse()
-        return r.status,r.read()
+        body=r.read()
+        c.close()
+        return r.status,body
     assert request('GET','/')[0]==404
     assert request('GET',srv.prefix)[0]==200
     path=srv.prefix+'generate'

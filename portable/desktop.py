@@ -16,7 +16,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def allowed(self,suffix):
         return self.headers.get('Host')==self.server.host and self.path==self.server.prefix+suffix
     def do_GET(self):
-        if not self.allowed(''):return self.send_error(404)
+        if not self.allowed(''): return self.send_error(404)
         self.server.touched=time.monotonic()
         self.reply(200,self.server.page,'text/html; charset=utf-8')
     def do_POST(self):
