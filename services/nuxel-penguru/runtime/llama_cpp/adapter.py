@@ -132,23 +132,28 @@ class LlamaCppRuntime(InferenceRuntime):
             proc.wait(timeout=5)
 
     def _read_events(self, proc: subprocess.Popen) -> Iterator[Dict[str, Any]]:
-        for line in proc.stdout:
+        for line in iter(lambda: proc.stdout.readline(262145), ""):
+            if len(line) > 262144:
+                yield {"event": "error", "code": "worker_protocol_error"}
+                return
             line = line.strip()
             if not line:
                 continue
             try:
                 doc = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 yield {"event": "error", "code": "worker_protocol_error",
                        "detail": "Worker emitted an invalid JSON event"}
                 return
-            if isinstance(doc, dict) and isinstance(doc.get("event"), str):
-                yield doc
+            if (not isinstance(doc, dict) or not isinstance(doc.get("event"), str)
+                    or (doc["event"] == "token" and not isinstance(doc.get("text"), str))):
+                yield {"event": "error", "code": "worker_protocol_error"}
+                return
+            yield doc
         returncode = proc.wait()
         if returncode:
             yield {"event": "error", "code": "worker_exit",
-                   "detail": "Worker exited with status %d: %s" % (returncode,
-                       "".join(proc.penguru_diagnostics)[-4096:])}
+                   "detail": "Worker exited with status %d" % returncode}
 
     def _run_job(self, job: Dict[str, Any], limit_bytes: int) -> Iterator[Dict[str, Any]]:
         with self._lock:

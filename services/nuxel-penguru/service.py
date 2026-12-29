@@ -29,6 +29,7 @@ from scheduler.manager import Scheduler, MODES  # noqa: E402
 from sonarbird.router import Classifier, route  # noqa: E402
 from runtime.llama_cpp.adapter import LlamaCppRuntime  # noqa: E402
 from supervisor import read_actions  # noqa: E402
+from common.storage import write_json
 from model_store import downloader as store  # noqa: E402
 from beak import config as beak_config, catalog as beak_catalog  # noqa: E402
 
@@ -58,12 +59,11 @@ class Controller:
             self.scheduler.set_enabled(True)
 
     def save_preferences(self):
-        doc = {"mode": self.scheduler.mode, "runtime_preference": self.scheduler.runtime_preference,
-               "per_model_engine": self.scheduler.per_model}
-        path = os.path.join(paths.STATE_DIR, "preferences.json")
-        with open(path + ".tmp", "w") as fh:
-            json.dump(doc, fh)
-        os.replace(path + ".tmp", path)
+        with self._lock:
+            doc = {"mode": self.scheduler.mode,
+                   "runtime_preference": self.scheduler.runtime_preference,
+                   "per_model_engine": dict(self.scheduler.per_model)}
+            write_json(os.path.join(paths.STATE_DIR, "preferences.json"), doc)
 
     # ---- status ---------------------------------------------------------
     def status(self) -> Dict[str, Any]:
@@ -102,7 +102,7 @@ class Controller:
         if len(text) > MAX_TEXT:
             return {"ok": False, "error": "text_too_long"}
         mode = body.get("mode") or self.scheduler.mode
-        if mode not in MODES:
+        if not isinstance(mode, str) or mode not in MODES:
             return {"ok": False, "error": "invalid_mode"}
         pref = body.get("runtime_preference") or self.scheduler.runtime_preference
         if pref not in ("auto", "llama.cpp", "onnxruntime-genai"):
@@ -114,8 +114,16 @@ class Controller:
             return {"ok": False, "error": "invalid_override"}
         if not self._generation_lock.acquire(blocking=False):
             return {"ok": False, "error": "busy", "detail": "Cancel or finish the active request first"}
-        rec = self.queue.submit(ident["app_id"], ident["session_id"], mode,
-                                pref, text, body.get("conversation_id"))
+        conversation = body.get("conversation_id")
+        if conversation is not None and (not isinstance(conversation, str) or len(conversation) > 256):
+            self._generation_lock.release()
+            return {"ok": False, "error": "invalid_conversation"}
+        try:
+            rec = self.queue.submit(ident["app_id"], ident["session_id"], mode,
+                                pref, text, conversation)
+        except Exception:
+            self._generation_lock.release()
+            return {"ok": False, "error": "queue_unavailable"}
         rid = rec["request_id"]
         def run():
             try:
@@ -125,8 +133,14 @@ class Controller:
                 if self.scheduler.lifecycle.can("IDLE"):
                     self.scheduler.lifecycle.set("IDLE")
             finally:
-                self._generation_lock.release()
-        threading.Thread(target=run, daemon=True).start()
+                with self._lock:
+                    self._generation_lock.release()
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except RuntimeError:
+            self._generation_lock.release()
+            self.queue.update(rid, status="error", error="worker_unavailable")
+            return {"ok": False, "error": "worker_unavailable"}
         return {"ok": True, "request_id": rid, "status": "queued"}
 
     def _handle(self, rid: str, ident: Dict[str, str], text: str, mode: str,
@@ -163,6 +177,7 @@ class Controller:
                     "output": out}
         worker_model = decision["worker"]
         if worker_model is None:
+            self.queue.update(rid, status="error", error="no_worker_for_route")
             s.lifecycle.set("IDLE")
             return {"ok": False, "error": "no_worker_for_route"}
         if pref in ("auto", "llama.cpp", "onnxruntime-genai"):
@@ -180,12 +195,20 @@ class Controller:
         opts = GenerationOptions(
             max_tokens=256, request_id=rid,
             system_prompt=self._system_prompt(worker_model))
-        events = []
+        length = 0
         output = []
         final = None
         for ev in s.generate(worker_model, text, opts):
-            events.append(ev)
+            if (self.queue.get(rid) or {}).get("cancelled", True):
+                s.cancel_active()
+                final = {"event": "cancelled"}
+                break
             if ev["event"] == "token":
+                length += len(ev.get("text", ""))
+                if length > 65536:
+                    s.cancel_active()
+                    final = {"event": "error", "code": "output_limit"}
+                    break
                 output.append(ev.get("text", ""))
                 self.queue.update(rid, status="generating", output="".join(output))
             elif ev["event"] in ("done", "error", "oom", "cancelled"):
@@ -367,8 +390,12 @@ class Handler(socketserver.StreamRequestHandler):
             rid = str(req.get("request_id") or "")
             if not c.queue.owned(rid, ident["app_id"], ident["session_id"]):
                 return {"ok": False, "error": "not_owner"}
-            c.queue.update(rid, cancelled=1)
-            return c.scheduler.cancel_active()
+            with c._lock:
+                if not c.queue.request_cancel(rid, ident["app_id"], ident["session_id"]):
+                    return {"ok": False, "error": "not_active"}
+                if c.scheduler.active_request == rid:
+                    c.scheduler.cancel_active()
+                return {"ok": True, "request_id": rid}
         if op == "get":
             rid = str(req.get("request_id") or "")
             if not c.queue.owned(rid, ident["app_id"], ident["session_id"]):
@@ -387,18 +414,21 @@ class Handler(socketserver.StreamRequestHandler):
             return store.start_download(
                 c.registry, str(req.get("model_id") or ""),
                 str(req.get("variant_id") or ""),
-                bool(req.get("license_accepted")),
+                req.get("license_accepted") is True,
                 str(req.get("license_revision") or ""))
         if op == "download_status":
             return store.download_status(str(req.get("job_id") or ""))
         if op == "cancel_download":
             return store.cancel_download(str(req.get("job_id") or ""))
         if op == "delete_model":
-            if c._generation_lock.locked():
+            if not c._generation_lock.acquire(blocking=False):
                 return {"ok": False, "error": "busy"}
-            c.scheduler.unload("delete")
-            return store.delete_model(c.registry, str(req.get("model_id") or ""),
-                                      str(req.get("variant_id") or ""))
+            try:
+                c.scheduler.unload("delete")
+                return store.delete_model(c.registry, str(req.get("model_id") or ""),
+                                          str(req.get("variant_id") or ""))
+            finally:
+                c._generation_lock.release()
         if op == "diagnostics":
             return {"ok": True, "status": c.status(),
                     "device": c.scheduler._device().__dict__,
@@ -425,6 +455,8 @@ def serve(sock_path: str) -> None:
     try:
         with open(os.path.join(paths.STATE_DIR, "preferences.json")) as fh:
             saved = json.load(fh)
+        if not isinstance(saved, dict):
+            raise ValueError("invalid preferences")
         for key in ("mode", "runtime_preference", "per_model_engine"):
             if key in saved:
                 cfg[key] = saved[key]
@@ -443,6 +475,8 @@ def serve(sock_path: str) -> None:
         if engine == "llama.cpp" and mid in ("chatbird", "codebird")}
     cfg["enabled"] = os.environ.get("NUXEL_PENGURU_DOWNLOADER") != "1"
     Handler.controller = Controller(cfg)
+    if cfg["enabled"]:
+        Handler.controller.queue.recover_interrupted()
     if (os.environ.get("NUXEL_PENGURU_DOWNLOADER") != "1" and
             (saved if isinstance(locals().get("saved"), dict) else {}).get("runtime_preference") == "onnxruntime-genai"):
         # Persist the repaired preference once so UI and future restarts agree.

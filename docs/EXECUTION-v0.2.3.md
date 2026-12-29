@@ -4,3 +4,9 @@ Base 3eceda5, v0.2.2. Local tests/check.sh passed. Hosted jobs 162677123401
 (missing VERSION) and 162649774037 (bad CPU type) failed. Job 162677817379
 skipped ARM startup. Repaired checkout, native matrix and metadata.
 Next gates are a hosted main build and separate runtime regression tests.
+
+da6c51d passed Linux, Android, Windows, verify and Nuxel jobs in run 52578206169.
+Local DEB extraction/startup, Java, workflow and recovery checks passed.
+Controller and storage checkpoint covers queue recovery, cancellation, bounded
+worker output, atomic records and staging cleanup. Next check voice races and
+desktop transport. Local Chromium launcher lacks its binary, so use hosted verify.

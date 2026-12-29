@@ -25,3 +25,30 @@ with tempfile.TemporaryDirectory() as tmp:
     assert rpc('clear_all')['ok']
     assert not rpc('get',request_id=rid)['ok']
     print('Controller integration PASS')
+
+    from unittest.mock import patch
+    queue = handler.controller.queue
+    with patch.object(queue, 'submit', side_effect=OSError('full')):
+        assert rpc('submit', text='test')['error'] == 'queue_unavailable'
+    assert not handler.controller._generation_lock.locked()
+    with patch('service.threading.Thread.start', side_effect=RuntimeError):
+        assert rpc('submit', text='test')['error'] == 'worker_unavailable'
+    assert not handler.controller._generation_lock.locked()
+    def enqueue(session):
+        return queue.submit('org.nuxel.PenGuru', session, 'squad', 'auto', 'private')['request_id']
+    old = enqueue('integration-test')
+    other = enqueue('other')
+    queue.update(other, output='retained')
+    with patch.object(handler.controller.scheduler, 'cancel_active') as signal:
+        handler.controller.scheduler.active_request = other
+        assert rpc('cancel',request_id=old)['ok']
+        queue.update(old, status='done')
+        assert queue.get(old)['status'] == 'cancelled'
+        assert rpc('cancel',request_id=old)['error'] == 'not_active'
+        signal.assert_not_called()
+    rpc('clear_all')
+    assert queue.get(other)['output'] == 'retained'
+    queue.recover_interrupted()
+    assert queue.get(other)['error'] == 'service_interrupted'
+    assert queue.pending_count() == 0
+    print('Queue failure recovery, cancellation and session isolation PASS')

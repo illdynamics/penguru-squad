@@ -76,6 +76,13 @@ class RequestQueue:
         return {"request_id": rid, "status": "queued"}
 
     def update(self, rid: str, **fields) -> None:
+        with self._lock:
+            self._update(rid, **fields)
+
+    def _update(self, rid, **fields):
+        row = self._db.execute("SELECT cancelled FROM requests WHERE id=?", (rid,)).fetchone()
+        if not row or row["cancelled"]:
+            return
         allowed = {"status", "route", "reason_code", "confidence", "worker",
                    "engine", "provider", "variant_id", "revision", "output",
                    "error", "cancelled", "conversation_id"}
@@ -100,9 +107,9 @@ class RequestQueue:
     def get(self, rid: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             row = self._db.execute("SELECT * FROM requests WHERE id=?", (rid,)).fetchone()
-        result = dict(row) if row else None
-        if result and rid in self._outputs:
-            result["output"] = self._outputs[rid]
+            result = dict(row) if row else None
+            if result and rid in self._outputs:
+                result["output"] = self._outputs[rid]
         return result
 
     def owned(self, rid: str, app_id: str, session_id: str) -> bool:
@@ -110,13 +117,20 @@ class RequestQueue:
         return bool(r and r["app_id"] == app_id and r["session_id"] == session_id)
 
     def request_cancel(self, rid: str, app_id: str, session_id: str) -> bool:
-        if not self.owned(rid, app_id, session_id):
-            return False
-        r = self.get(rid)
-        if r["status"] in TERMINAL:
-            return False
-        self.update(rid, cancelled=1, error="cancelled_by_owner")
-        return True
+        with self._lock:
+            row = self.get(rid)
+            if (not row or row["app_id"] != app_id or row["session_id"] != session_id
+                    or row["status"] in TERMINAL):
+                return False
+            self.update(rid, status="cancelled", cancelled=1, error="cancelled_by_owner")
+            return True
+
+    def recover_interrupted(self):
+        # Called only by the controller, never by the parallel download service.
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE requests SET status='error', error='service_interrupted', updated_at=? "
+                "WHERE status NOT IN (?, ?, ?, ?)", (time.time(), *TERMINAL))
 
     def pending_count(self) -> int:
         with self._lock:
@@ -132,7 +146,9 @@ class RequestQueue:
                 "DELETE FROM requests WHERE app_id=? AND session_id=? AND conversation_id=?",
                 (app_id, session_id, conversation_id))
             self._db.commit()
-        self._outputs.clear()
+            for rid in list(self._outputs):
+                if not self._db.execute("SELECT 1 FROM requests WHERE id=?", (rid,)).fetchone():
+                    self._outputs.pop(rid)
         return cur.rowcount
 
     def clear_all(self, app_id: str, session_id: str) -> int:
@@ -141,5 +157,7 @@ class RequestQueue:
                 "DELETE FROM requests WHERE app_id=? AND session_id=?",
                 (app_id, session_id))
             self._db.commit()
-        self._outputs.clear()
+            for rid in list(self._outputs):
+                if not self._db.execute("SELECT 1 FROM requests WHERE id=?", (rid,)).fetchone():
+                    self._outputs.pop(rid)
         return cur.rowcount

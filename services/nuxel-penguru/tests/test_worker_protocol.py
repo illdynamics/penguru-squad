@@ -28,6 +28,10 @@ class WorkerProtocolTests(unittest.TestCase):
         result = self.events('print(\'{"event":"done","output":"unescaped"quote"}\')')
         self.assertEqual(result[0]['code'], 'worker_protocol_error')
 
+    def test_invalid_shapes_and_oversize(self):
+        for script in ("print(42)", """print('{"event":"token","text":7}')""", "print('x'*300000)"):
+            self.assertEqual(self.events(script)[0]["code"], "worker_protocol_error")
+
     def test_abnormal_exit_is_reported(self):
         result = self.events('raise SystemExit(7)')
         self.assertEqual(result[0]['code'], 'worker_exit')

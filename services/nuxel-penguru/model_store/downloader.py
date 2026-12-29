@@ -23,11 +23,12 @@ import uuid
 from typing import Any, Dict, Optional
 
 from common import paths
+from common.storage import write_json
 from common import registry as reg
 
 _LOCK = threading.RLock()
 _JOBS: Dict[str, Dict[str, Any]] = {}
-THREADS: Dict[str, threading.Thread] = {}
+MAX_HISTORY = 64
 MIN_FREE_AFTER = 1 << 30  # 1 GiB safety reserve
 
 
@@ -36,13 +37,28 @@ def _job_dir(job_id: str) -> str:
 
 
 def _set(job: Dict[str, Any], state: str, detail: str = "", progress: float = 0.0):
-    job.update(state=state, detail=detail, progress=round(progress, 4),
-               updated=time.time())
+    with _LOCK:
+        job.update(state=state, detail=detail, progress=round(progress, 4),
+                   updated=time.time())
 
 
 def _free_bytes(path: str) -> int:
     st = os.statvfs(path)
     return st.f_bavail * st.f_frsize
+
+
+def _launch(job, target, *args):
+    with _LOCK:
+        while len(_JOBS) >= MAX_HISTORY:
+            # Admission checks guarantee all earlier jobs have finished.
+            _JOBS.pop(next(iter(_JOBS)))
+        _JOBS[job["job_id"]] = job
+        try:
+            threading.Thread(target=target, args=(job, *args), daemon=True).start()
+        except RuntimeError:
+            _set(job, "error", "worker_unavailable")
+            return {"ok": False, "error": "worker_unavailable"}
+        return {"ok": True, "job_id": job["job_id"], "state": job["state"]}
 
 
 def start_download(registry: reg.ModelRegistry, model_id: str, variant_id: str,
@@ -51,7 +67,7 @@ def start_download(registry: reg.ModelRegistry, model_id: str, variant_id: str,
               if x["model_id"] == model_id and x["variant_id"] == variant_id), None)
     if m is None:
         return {"ok": False, "error": "unknown_package"}
-    if not license_accepted or license_revision != m["source_revision"]:
+    if license_accepted is not True or license_revision != m["source_revision"]:
         return {"ok": False, "error": "license_ack_required",
                 "detail": "accept the exact revision's license notice first"}
     signed, why = registry.download_eligibility(m)
@@ -68,11 +84,7 @@ def start_download(registry: reg.ModelRegistry, model_id: str, variant_id: str,
     with _LOCK:
         if any(j["state"] not in ("ready", "staged", "error", "cancelled", "quarantined") for j in _JOBS.values()):
             return {"ok": False, "error": "download_busy"}
-        _JOBS[job_id] = job
-    t = threading.Thread(target=_run, args=(job, registry, m), daemon=True)
-    THREADS[job_id] = t
-    t.start()
-    return {"ok": True, "job_id": job_id, "state": job["state"]}
+        return _launch(job, _run, registry, m)
 
 
 def start_beak_download(component_id: str, consent: bool) -> Dict[str, Any]:
@@ -93,11 +105,7 @@ def start_beak_download(component_id: str, consent: bool) -> Dict[str, Any]:
         job = {"job_id": jid, "component_id": component_id, "state": "user_confirmed",
                "progress": 0., "detail": "", "received_bytes": 0,
                "total_bytes": 0, "updated": time.time()}
-        _JOBS[jid] = job
-        thread = threading.Thread(target=_beak_stage, args=(job, item), daemon=True)
-        THREADS[jid] = thread
-        thread.start()
-    return {"ok": True, "job_id": jid, "state": job["state"]}
+        return _launch(job, _beak_stage, item)
 
 
 def _beak_stage(job: Dict[str, Any], item: Dict[str, Any]):
@@ -172,12 +180,22 @@ def cancel_download(job_id: str) -> Dict[str, Any]:
         return {"ok": True, "job_id": job_id}
 
 
+def _inside(root, path):
+    root, path = os.path.abspath(root), os.path.abspath(path)
+    return (path.startswith(root + os.sep) and os.path.realpath(path) == path)
+
+
 def _run(job: Dict[str, Any], registry: reg.ModelRegistry, m: Dict[str, Any]):
+    created = False
     jdir = _job_dir(job["job_id"])
     try:
         if job.get("cancel"):
             raise RuntimeError("cancelled by owner")
-        os.makedirs(jdir, mode=0o750, exist_ok=True)
+        target = registry.package_dir(m)
+        if not _inside(registry.models_root, target) or not _inside(paths.DOWNLOAD_ROOT, jdir):
+            raise RuntimeError("refused_path")
+        os.makedirs(jdir, mode=0o700, exist_ok=False)
+        created = True
         _set(job, "check_space")
         need = job["total_bytes"] + MIN_FREE_AFTER
         if _free_bytes(paths.STATE_DIR) < need:
@@ -196,13 +214,15 @@ def _run(job: Dict[str, Any], registry: reg.ModelRegistry, m: Dict[str, Any]):
                 raise RuntimeError("cancelled by owner")
             dst = os.path.join(jdir, f["path"] + ".part")
             final = os.path.join(jdir, f["path"])
-            if os.path.exists(final):
-                continue
+            if not _inside(jdir, final) or os.path.lexists(final):
+                raise RuntimeError("refused_path")
             if "inline_utf8" in f:
                 with open(dst, "wb") as stream:
                     stream.write(f["inline_utf8"].encode("utf-8"))
             else:
                 _download(f["path"], f.get("url", m["source_url"]), dst, f["size_bytes"], job)
+            if os.stat(dst).st_size != f["size_bytes"]:
+                raise RuntimeError("size mismatch for %s" % f["path"])
             h = hashlib.sha256()
             with open(dst, "rb") as fh:
                 for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -235,29 +255,23 @@ def _run(job: Dict[str, Any], registry: reg.ModelRegistry, m: Dict[str, Any]):
         os.makedirs(os.path.dirname(target), mode=0o750, exist_ok=True)
         if os.path.exists(target):
             raise RuntimeError("target already exists; refusing to overwrite")
-        os.replace(jdir, target)
-        _record_license(m, target)
+        _record_license(m, jdir)
+        os.rename(jdir, target)
+        created = False
         _self_test(job, m, target)
     except Exception as exc:  # noqa: BLE001
-        partial = os.path.join(jdir)
-        try:
-            if os.path.isdir(partial):
-                for name in os.listdir(partial):
-                    if name.endswith(".part"):
-                        os.unlink(os.path.join(partial, name))
-        except OSError:
-            pass
         with _LOCK:
-            if job.get("state") not in ("quarantined",):
+            if job.get("state") != "quarantined":
                 _set(job, "cancelled" if job.get("cancel") else "error", str(exc))
+    finally:
+        if created and job.get("state") != "quarantined":
+            shutil.rmtree(jdir, ignore_errors=True)
 
 
 def _record_license(manifest, target):
-    staged = os.path.join(target, "license-acceptance.json.tmp")
-    with open(staged, "w") as fh:
-        json.dump({"revision": manifest["source_revision"], "at": time.time(),
-                   "notice": manifest["license"]}, fh)
-    os.replace(staged, os.path.join(target, "license-acceptance.json"))
+    write_json(os.path.join(target, "license-acceptance.json"),
+               {"revision": manifest["source_revision"], "at": time.time(),
+                "notice": manifest["license"]})
 
 
 def _self_test(job, manifest, target):
@@ -271,9 +285,7 @@ def _self_test(job, manifest, target):
             raise RuntimeError("cancelled by owner")
         record = {"result": "pass", "engine": "whisper.cpp", "at": time.time(),
                   "manifest_sha256": hashlib.sha256(reg.canonical_manifest_bytes(manifest)).hexdigest()}
-        with open(os.path.join(target, "self-test.json.tmp"), "w") as stream:
-            json.dump(record, stream)
-        os.replace(os.path.join(target, "self-test.json.tmp"), os.path.join(target, "self-test.json"))
+        write_json(os.path.join(target, "self-test.json"), record)
         _set(job, "ready", "Local speech decoder loaded and inference completed", 1.0)
         return
     if manifest.get("format") == "ONNX_CLASSIFIER":
@@ -288,9 +300,7 @@ def _self_test(job, manifest, target):
             raise RuntimeError("cancelled by owner")
         record = {"result": "pass", "engine": "onnxruntime", "version": "1.32.0",
                   "at": time.time(), "manifest_sha256": hashlib.sha256(reg.canonical_manifest_bytes(manifest)).hexdigest()}
-        with open(os.path.join(target, "self-test.json.tmp"), "w") as stream:
-            json.dump(record, stream)
-        os.replace(os.path.join(target, "self-test.json.tmp"), os.path.join(target, "self-test.json"))
+        write_json(os.path.join(target, "self-test.json"), record)
         _set(job, "ready", "MiniLM signature, hashes and real routing inference verified", 1.0)
         return
     from runtime.llama_cpp.adapter import LlamaCppRuntime
@@ -308,9 +318,7 @@ def _self_test(job, manifest, target):
     record = {"manifest_sha256": hashlib.sha256(reg.canonical_manifest_bytes(manifest)).hexdigest(), "result": "pass", "engine": "llama.cpp", "version": manifest["runtime"]["min_commit"],
               "at": time.time(), "load_ms": result["loaded"].get("load_ms"),
               "output_sha256": hashlib.sha256(result["output"].encode()).hexdigest()}
-    with open(os.path.join(target, "self-test.json.tmp"), "w") as fh:
-        json.dump(record, fh)
-    os.replace(os.path.join(target, "self-test.json.tmp"), os.path.join(target, "self-test.json"))
+    write_json(os.path.join(target, "self-test.json"), record)
     _set(job, "ready", "Signature, SHA-256, architecture and real generation verified", 1.0)
 
 
@@ -340,6 +348,8 @@ def _download(rel: str, base_url: str, dst: str, size: int, job: Dict[str, Any])
                         have += len(chunk)
                         if have > size:
                             raise RuntimeError("download exceeds declared size")
+                        if _free_bytes(paths.STATE_DIR) < MIN_FREE_AFTER + len(chunk):
+                            raise RuntimeError("insufficient storage")
                         out.write(chunk)
                         with _LOCK:
                             job["received_bytes"] = have
@@ -360,15 +370,15 @@ def delete_model(registry: reg.ModelRegistry, model_id: str, variant_id: str
     if m is None:
         return {"ok": False, "error": "unknown_package"}
     d = registry.package_dir(m)
+    if not _inside(registry.models_root, d):
+        return {"ok": False, "error": "refused_path"}
     if not os.path.isdir(d):
         return {"ok": False, "error": "not_installed"}
-    # Only remove inside the immutable package directory (never a parent).
-    if not os.path.abspath(d).startswith(os.path.abspath(registry.models_root) + os.sep):
+    entries = list(os.scandir(d))
+    if any(not entry.is_file(follow_symlinks=False) for entry in entries):
         return {"ok": False, "error": "refused_path"}
-    for name in os.listdir(d):
-        p = os.path.join(d, name)
-        if os.path.isfile(p):
-            os.unlink(p)
+    for entry in entries:
+        os.unlink(entry.path)
     try:
         os.rmdir(d)
     except OSError:
