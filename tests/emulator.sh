@@ -14,7 +14,7 @@ printf 'no\n' | avdmanager create avd --force --name squad-ci --package "$image"
 # instead of assuming where the tool wrote it.
 ini="$(find "$ANDROID_SDK_ROOT" "$HOME/.android" "$ANDROID_USER_HOME" -name 'squad-ci.ini' -print -quit 2>/dev/null)"
 test -n "$ini"
-export ANDROID_AVD_HOME="$(dirname "$ini")"
+export ANDROID_AVD_HOME="$(cd "$(dirname "$ini")" && pwd)"
 test -d "$ANDROID_AVD_HOME/squad-ci.avd"
 emulator -list-avds | grep -Fx squad-ci
 if [[ ! -w /dev/kvm ]]; then
