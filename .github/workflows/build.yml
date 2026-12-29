@@ -199,7 +199,11 @@ jobs:
               /usr/libexec/PlistBuddy -c "Add :${key} string ${version}" "$plist"
             fi
           done
-          dist/PenGuru.app/Contents/MacOS/PenGuru --check
+          if [ "${{ matrix.arch }}" = "$(uname -m)" ]; then
+            dist/PenGuru.app/Contents/MacOS/PenGuru --check
+          else
+            echo "Skipping cross-architecture --check on $(uname -m) host"
+          fi
           ditto -c -k --sequesterRsrc --keepParent dist/PenGuru.app "dist/penguru-squad-${version}-macos-${{ matrix.arch }}.zip"
       - uses: actions/upload-artifact@v4
         with:
