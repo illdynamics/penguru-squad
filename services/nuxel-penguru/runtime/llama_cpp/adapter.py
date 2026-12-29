@@ -287,9 +287,9 @@ class LlamaCppRuntime(InferenceRuntime):
                 except subprocess.TimeoutExpired:
                     yield {"event": "error", "code": "worker_no_exit"}
                     return
-            if status not in (0, None):
+            if status not in (0, None) or (self._proc is None and self._last_status not in (0, None)):
                 yield {"event": "error", "code": "worker_exit",
-                       "detail": "Worker exited with status %d" % status}
+                       "detail": "Worker exited with status %s" % status}
                 return
             if (not loaded or not nonempty
                     or type(terminal.get("generated_tokens")) is not int
