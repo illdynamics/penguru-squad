@@ -180,8 +180,12 @@ class LlamaCppRuntime(InferenceRuntime):
             self._cancelled = False
         try:
             for doc in self._events(self._proc):
-                if self._cancelled and doc.get("event") == "token":
-                    continue
+                if self._cancelled:
+                    if doc.get("event") == "token":
+                        continue
+                    if doc.get("event") in ("error", "oom"):
+                        yield {"event": "cancelled"}
+                        return
                 yield doc
         finally:
             with self._lock:
@@ -274,8 +278,26 @@ class LlamaCppRuntime(InferenceRuntime):
                 or terminal["generated_tokens"] != count
                 or terminal.get("result") != "ok"):
             yield {"event": "error", "code": "invalid_generation"}
+        elif terminal["event"] == "error" and terminal.get("code") == "worker_protocol_error":
+            yield self._classified_worker_error(terminal)
         else:
             yield terminal
+
+    def _classified_worker_error(self, fallback: Dict[str, Any]) -> Dict[str, Any]:
+        """Classify an abnormal stream end without weakening the terminal contract."""
+        code = fallback.get("code", "worker_protocol_error")
+        detail = fallback.get("detail", "")
+        if self._cancelled:
+            return {"event": "cancelled"}
+        if self._proc is not None:
+            status = self._proc.poll()
+            if status is not None and status != 0:
+                return {"event": "error", "code": "worker_exit",
+                        "detail": "Worker exited with status %d" % status}
+            if status is None:
+                return {"event": "error", "code": "worker_closed",
+                        "detail": "Worker closed its event stream without a terminal event"}
+        return {"event": "error", "code": code, "detail": detail}
 
     def generate(self, prompt: str, options: GenerationOptions,
                  memory_budget_bytes: int = 0) -> Iterator[InferenceEvent]:

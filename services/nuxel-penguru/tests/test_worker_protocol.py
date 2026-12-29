@@ -93,6 +93,33 @@ class WorkerProtocolTests(unittest.TestCase):
                 events = list(rt._generation_events({"options":{"max_tokens":4}}, {"architecture":"llama"}, 0))
                 self.assertEqual([e["event"] for e in events], ["loaded","token",expected])
 
+    def test_worker_cancel_is_terminal_and_cleans_up(self):
+        rt = LlamaCppRuntime(runner=False)
+        job = {"options": {"max_tokens": 4}, "request_id": "race"}
+        manifest = {"architecture": "llama"}
+        proc = subprocess.Popen([
+            sys.executable, "-c",
+            "import json, time; print(json.dumps({\"event\":\"loaded\",\"architecture\":\"llama\"}), flush=True); time.sleep(5)"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        proc.penguru_diagnostics = deque(maxlen=16)
+        with patch.object(rt, "_spawn", return_value=proc):
+            stream = rt._run_job(job, 0)
+            next(stream)
+            self.assertTrue(rt.cancel("race")["ok"])
+            self.assertEqual([doc["event"] for doc in stream], ["cancelled"])
+        self.assertIsNotNone(proc.poll())
+        self.assertIsNone(rt._proc)
+
+    def test_protocol_validates_done_op_and_result(self):
+        rt = LlamaCppRuntime(runner=False)
+        stream = [
+            {"event": "loaded", "architecture": "llama"},
+            {"event": "done", "op": "wrong", "result": "pass", "architecture": "llama"},
+        ]
+        with patch.object(rt, "_run_job", return_value=stream), self.assertRaises(RuntimeError_):
+            rt.load({"architecture": "llama"}, "fixture", RuntimeProfile("llama.cpp", "GGUF"))
+        self.assertIsNone(rt._loaded)
+
     def test_stalled_worker_is_killed(self):
         timer = threading.Timer
         with patch('runtime.llama_cpp.adapter.threading.Timer', side_effect=lambda delay, callback: timer(.1, callback)):
