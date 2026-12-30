@@ -304,12 +304,10 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           ipa="dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
           test -s "$ipa"
-          echo "IPA built: $(stat -f%z "$ipa") bytes"
+          echo "IPA BUILT $(stat -f%z "$ipa") bytes"
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
-          echo "IPA staged"
+          echo "IPA STAGED"
           exit 0
-        env:
-          CI: 'true'
       - name: Certify the iPhone ARM64 IPA
         shell: bash
         run: |
