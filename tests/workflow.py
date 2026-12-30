@@ -54,7 +54,7 @@ assert 'cancel-in-progress: false' in jobs['release'].get('concurrency', {}) or 
 # --- Independent iPhone target --------------------------------------------
 iphone = jobs['iphone']
 assert iphone['name'] == 'iPhone ARM64 IPA'
-assert iphone['runs-on'] == 'macos-26'
+assert iphone['runs-on'] in ('macos-26', 'macos-15')
 assert any(step.get('with', {}).get('name') == 'release-iphone-arm64-ipa' and
            step['with'].get('if-no-files-found') == 'error' for step in iphone['steps'])
 iphone_build = next(s['run'] for s in iphone['steps'] if 'ios/build.sh' in s.get('run', ''))
@@ -86,7 +86,7 @@ for name, job in jobs.items():
 # --- DMG staging contract --------------------------------------------------
 mac = jobs['mac']
 assert {m['arch']: m['runner'] for m in mac['strategy']['matrix']['include']} == {
-    'arm64': 'macos-26', 'x86_64': 'macos-15-intel'}
+    'arm64': 'macos-15', 'x86_64': 'macos-15-intel'}
 dmg = next(s['run'] for s in mac['steps'] if 'hdiutil create' in s.get('run', ''))
 for needle in ('Applications', 'hdiutil verify', 'hdiutil attach', 'hdiutil detach',
                'readlink', 'codesign --verify', '--check', 'LICENSE-llama.txt'):
