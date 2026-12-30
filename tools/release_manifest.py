@@ -17,6 +17,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -395,37 +396,52 @@ def publish(packages: Path, manifest_path: Path, version: str, tag: str,
         check=True, capture_output=True, text=True).stdout.strip()
     if tag_sha != source_sha:
         raise SystemExit(f'tag {tag} resolves to {tag_sha}, expected {source_sha}')
-    existing = subprocess.run(['gh', 'release', 'view', tag, '--repo', repository, '--json', 'assets,tagName,isDraft'],
-                              capture_output=True, text=True)
-    if existing.returncode == 0:
-        data = json.loads(existing.stdout)
-        asset_names = sorted(a['name'] for a in data.get('assets', []))
-        expected = sorted(p.name for p in packages.iterdir() if p.is_file())
-        # Historical releases are immutable: any conflicting or divergent
-        # inventory stops the run instead of silently overwriting binaries.
-        if asset_names != expected:
-            raise SystemExit(f'existing release {tag} has conflicting assets: {asset_names} != {expected}')
-        staging = packages / '.existing'
-        staging.mkdir(exist_ok=True)
-        subprocess.run(['gh', 'release', 'download', tag, '--repo', repository,
-                        '--dir', str(staging)], check=True)
-        for name in expected:
-            downloaded = staging / name
-            if not downloaded.is_file():
-                raise SystemExit(f'existing release missing asset {name}')
-            if sha256(downloaded) != sha256(packages / name):
-                raise SystemExit(f'existing release asset {name} differs from verified payload')
-            downloaded.unlink()
-        staging.rmdir()
-        return
-        return
-    files = sorted(p.name for p in packages.iterdir() if p.is_file())
-    subprocess.run(['gh', 'release', 'create', tag, *files, '--repo', repository,
-                    '--verify-tag', '--title', f'PenGuru Squad {tag}', '--prerelease',
-                    '--notes', 'Developer builds. Android uses a fresh debug certificate, '
-                    'iPhone IPA is unsigned and requires signing, Windows EXE is unsigned, '
-                    'macOS DMGs are ad hoc signed, and Nuxel RPM requires explicit activation. '
-                    'See README before installing.'], check=True)
+    def release(*args, check=True):
+        return subprocess.run(['gh', 'release', *args, '--repo', repository],
+                              check=check, capture_output=True, text=True)
+
+    def inspect():
+        view = release('view', tag, '--json', 'assets,tagName,isDraft', check=False)
+        if view.returncode:
+            if 'release not found' in view.stderr.lower():
+                return None
+            raise SystemExit(view.stderr)
+        data = json.loads(view.stdout)
+        if data['tagName'] != tag:
+            raise SystemExit('existing release tag mismatch')
+        return data
+
+    expected = sorted(p.name for p in packages.iterdir() if p.is_file())
+    def compare(data):
+        asset_names = sorted(a['name'] for a in data['assets'])
+        if len(set(asset_names)) != len(asset_names) or set(asset_names) - set(expected):
+            raise SystemExit('existing release contains unexpected assets')
+        if asset_names:
+            with tempfile.TemporaryDirectory() as staging:
+                release('download', tag, '--dir', staging)
+                for name in asset_names:
+                    if sha256(Path(staging) / name) != sha256(packages / name):
+                        raise SystemExit(f'existing release asset {name} differs from verified payload')
+        return asset_names
+
+    data = inspect()
+    if data is None:
+        release('create', tag, '--draft', '--verify-tag', '--title', f'PenGuru Squad {tag}',
+                '--prerelease', '--notes', 'Developer builds. Android uses a fresh debug certificate. '
+                'iPhone ARM64 IPA requires Apple signing and provisioning. Windows is unsigned. '
+                'Mac apps are ad hoc signed. See README before installation.')
+        data = inspect()
+    asset_names = compare(data)
+    if asset_names != expected:
+        missing = [str(packages / name) for name in expected if name not in asset_names]
+        release('upload', tag, *missing)
+        if compare(inspect()) != expected:
+            raise SystemExit('incomplete release after upload')
+    if data['isDraft']:
+        release('edit', tag, '--draft=false', '--prerelease')
+    published = inspect()
+    if published['isDraft'] or sorted(a['name'] for a in published['assets']) != expected:
+        raise SystemExit('incomplete or unpublished release')
 
 
 def main() -> int:

@@ -43,3 +43,7 @@ Certify the upload path directly. Added app icons, project license, archive and 
 ### Collection after 28559e1
 
 [First repair run](https://github.com/illdynamics/penguru-squad/actions/runs/52703425516). Both DMGs actually uploaded with mac-mac prefixes. Integrity compared v-prefixed VERSION to bare VERSION, then would have deleted its inputs. Separate artifact directories now preserve origin and reject extra, duplicate or linked files. Fixed compressed DEB control parsing, source commit validation, Windows version resources and tag ancestry. tests/workflow.py passed, as did a local collect/verify exercise with downloaded baseline packages and the local IPA (test only, never for publication). Both Playwright suites passed after installing Chromium.
+
+### Publication after 8c3898f
+
+The iPhone job in 52703425516 passed and uploaded the IPA. Publisher now uploads qualified paths into a draft, downloads and hashes assets before publication, and only fills absent names after comparing all existing bytes. .venv/bin/python tests/workflow.py passed draft creation, repeat publication, IPA repair and checksum conflict scenarios. [Collection push](https://github.com/illdynamics/penguru-squad/actions/runs/52703665367).

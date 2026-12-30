@@ -272,6 +272,54 @@ with tempfile.TemporaryDirectory() as tmp:
     # Independently re-verify the whole surface with the same gate CI runs.
     rm.verify(out, manifest_path, VERSION, 'deadbeef', 11)
 
+    # Simulate the GitHub CLI while exercising real local verification and file IO.
+    from unittest.mock import patch
+    remote = {}
+    state = dict(exists=False, draft=True, uploads=0)
+    tag = 'v' + VERSION
+    def github(cmd, **kwargs):
+        if cmd[1] == 'api':
+            return subprocess.CompletedProcess(cmd, 0, 'deadbeef')
+        action = cmd[2]
+        if action == 'view':
+            if not state['exists']:
+                return subprocess.CompletedProcess(cmd, 1, '', 'release not found')
+            data = dict(tagName=tag, isDraft=state['draft'], assets=[dict(name=n) for n in remote])
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(data))
+        if action == 'create':
+            assert '--draft' in cmd and '--verify-tag' in cmd
+            state['exists'] = True
+        elif action == 'upload':
+            state['uploads'] += 1
+            for f in cmd[4:cmd.index('--repo')]:
+                assert Path(f).name not in remote
+                remote[Path(f).name] = Path(f).read_bytes()
+        elif action == 'download':
+            for n, body in remote.items():
+                (Path(cmd[cmd.index('--dir')+1]) / n).write_bytes(body)
+        elif action == 'edit':
+            assert len(remote) == 11 and '--draft=false' in cmd
+            state['draft'] = False
+        else:
+            raise AssertionError(cmd)
+    def publish():
+        rm.publish(out, manifest_path, VERSION, tag, 'deadbeef', 'test/fixture')
+    with patch.object(rm.subprocess, 'run', side_effect=github), patch.object(rm.shutil, 'which', return_value=None):
+        publish()
+        publish()
+        assert state['uploads'] == 1
+        del remote[next(n for n in remote if n.endswith('.ipa'))]
+        publish()
+        assert state['uploads'] == 2 and len(remote) == 11
+        remote['SHA256SUMS'] = b'conflict'
+        try:
+            publish()
+        except SystemExit as exc:
+            assert 'differs from verified payload' in str(exc)
+        else:
+            raise AssertionError('conflicting checksum accepted')
+        assert state['uploads'] == 2
+
     # A re-collect must fail if a required CI artifact is missing (no silent skip).
     (packages / 'release-iphone-arm64-ipa' / 'iphone-arm64-unsigned.ipa').unlink()
     try:
