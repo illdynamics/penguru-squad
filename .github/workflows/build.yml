@@ -292,6 +292,8 @@ jobs:
           xcrun --sdk iphoneos swiftc --version | tee -a iphone-toolchain.txt
       - name: Build the iPhone ARM64 IPA
         shell: bash
+        env:
+          WORKSPACE: ${{ github.workspace }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
@@ -304,17 +306,20 @@ jobs:
             sleep $((attempt * 10))
           done
           version="$(tr -d '[:space:]' < VERSION)"
-          built_ipa="$(pwd)/dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa"
+          built_ipa="$WORKSPACE/dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa"
           test -s "$built_ipa"
           echo "IPA BUILT $(stat -f%z "$built_ipa") bytes"
           cp "$built_ipa" dist/iphone-arm64-unsigned.ipa
           echo "IPA STAGED"
       - name: Certify the iPhone ARM64 IPA
         shell: bash
+        env:
+          WORKSPACE: ${{ github.workspace }}
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
-          ipa="dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
+          ipa="$WORKSPACE/dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
+          test -s "$ipa"
           python3 -u tools/ipa.py "$ipa" "$version"
           echo "IPA certification complete"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
