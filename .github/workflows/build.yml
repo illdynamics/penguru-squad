@@ -295,9 +295,11 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if bash ios/build.sh; then break; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
-            echo "iPhone build attempt $attempt failed; retrying after cleanup"
+            rc=0
+            bash ios/build.sh || rc=$?
+            if [ "$rc" = 0 ]; then break; fi
+            if [ "$attempt" = 3 ]; then exit "$rc"; fi
+            echo "iPhone build attempt $attempt failed (rc=$rc); retrying after cleanup"
             rm -rf dist/native build
             sleep $((attempt * 10))
           done
@@ -307,7 +309,6 @@ jobs:
           echo "IPA BUILT $(stat -f%z "$ipa") bytes"
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
           echo "IPA STAGED"
-          exit 0
       - name: Certify the iPhone ARM64 IPA
         shell: bash
         run: |
