@@ -57,9 +57,11 @@ def certify(ipa: Path, version: str) -> None:
 def _inspect(root: Path, version: str) -> None:
     if True:
         app = root / 'Payload' / 'PenGuru.app'
-        assert app.is_dir(), 'IPA missing Payload/PenGuru.app'
+        if not app.is_dir():
+            raise SystemExit('IPA missing Payload/PenGuru.app')
         for name in REQUIRED_RESOURCES:
-            assert (app / name).is_file() and (app / name).stat().st_size > 0, f'app missing {name}'
+            if not (app / name).is_file() or (app / name).stat().st_size == 0:
+                raise SystemExit(f'app missing {name}')
         binary = app / 'PenGuru'
 
         print('ipa-check: plist', flush=True)
