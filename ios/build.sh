@@ -8,6 +8,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 app="$work/Payload/PenGuru.app"
 mkdir -p "$app"
+cp LICENSE "$app/LICENSE"
+sips -z 120 120 assets/app-icons/nuxel-pengurusquad-applogo.png --out "$app/Icon60@2x.png"
+sips -z 180 180 assets/app-icons/nuxel-pengurusquad-applogo.png --out "$app/Icon60@3x.png"
 cp dist/native/llama-LICENSE "$app/"
 cp dist/models.json "$app/"
 cp dist/portable.html "$app/"
@@ -24,6 +27,7 @@ info=dict(CFBundleIdentifier='org.nuxel.penguru', CFBundleName='PenGuru',CFBundl
           CFBundleSupportedPlatforms=['iPhoneOS'],LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',
           NSMicrophoneUsageDescription='Listen when you tap Listen in PenGuru.',
           NSSpeechRecognitionUsageDescription='Transcribe voice commands on this device.',
+          CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=['Icon60'])),
           UIDeviceFamily=[1],UILaunchScreen={},UIRequiredDeviceCapabilities=['arm64'],
           UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'])
 (p/'Info.plist').write_bytes(plistlib.dumps(info))

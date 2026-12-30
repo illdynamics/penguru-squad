@@ -283,6 +283,9 @@ jobs:
       - name: Verify Apple toolchain
         run: |
           set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -showsdks
+          echo "iphoneos arm64 iOS 16.0 CPU-only static llama.cpp Release"
           uname -m | tee iphone-toolchain.txt
           sw_vers | tee -a iphone-toolchain.txt
           xcode-select -p | tee -a iphone-toolchain.txt
@@ -318,7 +321,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
-          ipa="$WORKSPACE/dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
+          ipa="$WORKSPACE/dist/iphone-arm64-unsigned.ipa"
           test -s "$ipa"
           python3 -u tools/ipa.py "$ipa" "$version"
           echo "IPA certification complete"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Certify a genuine iOS device IPA using native Apple tooling.
 
-Usage: python3 tests/ipa.py <path.ipa> <version>
+Usage: python3 tools/ipa.py <path.ipa> <version>
 """
 import plistlib
 import re
@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 REQUIRED_RESOURCES = {
-    'portable.html', 'models.json', 'Info.plist', 'PenGuru',
+    'Icon60@2x.png', 'Icon60@3x.png', 'LICENSE', 'llama-LICENSE', 'portable.html', 'models.json', 'Info.plist', 'PenGuru',
 }
 
 
@@ -29,6 +29,11 @@ def certify(ipa: Path, version: str) -> None:
         raise SystemExit('IPA missing or empty')
     with zipfile.ZipFile(ipa) as archive:
         names = archive.namelist()
+        if len(set(names)) != len(names) or any(
+                (i.external_attr >> 16) & 0o170000 == 0o120000 or
+                (i.filename != 'Payload/' and not i.filename.startswith('Payload/PenGuru.app/'))
+                for i in archive.infolist()):
+            raise SystemExit('unexpected, duplicate or linked IPA member')
         if any(n.startswith('/') or '..' in Path(n).parts for n in names):
             raise SystemExit('unsafe IPA path')
         if any('\\' in n for n in names):
@@ -133,16 +138,17 @@ def _inspect(root: Path, version: str) -> None:
         if not found:
             raise SystemExit('native inference entry points missing')
         otool = run('otool', '-L', str(binary))
+        if 'simulator' in otool.lower():
+            raise SystemExit('simulator dependency')
         if not ('libswift' in otool or 'Foundation' in otool or 'UIKit' in otool):
             raise SystemExit('not a linked iOS app')
 
         # Signature state is reported, never fabricated.
         print('ipa-check: codesign', flush=True)
         sig = subprocess.run(['codesign', '-dv', str(app)], capture_output=True, text=True)
-        signed = 'Signature=adhoc' in sig.stderr or 'Authority=' in sig.stderr
-        # codesign -dv prints to stderr and exits 1 for an unsigned bundle on
-        # some hosts; only an actual Signature/Authority line counts as signed.
-        print(f'IPA signed={signed} (unsigned developer build accepted)')
+        if sig.returncode != 1 or 'not signed at all' not in sig.stderr:
+            raise SystemExit(f'expected unsigned developer IPA: {sig.stderr}')
+        print('IPA signed=False (unsigned developer build)')
 
 
 if __name__ == '__main__':

@@ -33,3 +33,9 @@ RPM/DEB header parsing plus cross-check with `rpm`/`dpkg-deb` when the tool can 
 ### WP5 — iPhone certification robustness (`617bf51d`, `2d59d903`, `4f3e7b0`, `a0e0b09`, `8ee52b68`)
 
 Explicit `SystemExit` diagnostics for every IPA check; portable symbol detection; absolute built-IPA path in staging; CI retry loop now correctly propagates real exit codes.
+
+## Reconciliation at 842a4255b134ae1345197b305159bb81a27a1af7
+
+Remote main already had VERSION 0.2.7. Only v0.2.5 was published, including its IPA. No v0.2.6 tag or release. The earlier staging diagnosis above is superseded. [Run 52663679856](https://github.com/illdynamics/penguru-squad/actions/runs/52663679856) staged 2,080,482 bytes and certification then requested a different path with an extra v. [Run 52673339787](https://github.com/illdynamics/penguru-squad/actions/runs/52673339787) failed hosted runner acquisition before any iPhone step. Downloaded its seven platform artifacts and source for inspection.
+
+Certify the upload path directly. Added app icons, project license, archive and signing checks. Local Xcode 26.2 iphoneos 26.2 on arm64 passed bash ios/build.sh and python3 tools/ipa.py on the resulting 0.2.7 IPA (unsigned, iOS 16). No usable signing identity or installed simulator runtime. tests/workflow.py, tests/check.sh and tests/portable_inference.py passed (two 31-byte responses). Collection and publication still require repair.
