@@ -306,6 +306,7 @@ jobs:
           test -s "$ipa"
           echo "IPA built: $(stat -f%z "$ipa") bytes"
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
+          echo "IPA staged"
       - name: Certify the iPhone ARM64 IPA
         shell: bash
         run: |
