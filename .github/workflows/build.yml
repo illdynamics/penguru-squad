@@ -308,6 +308,8 @@ jobs:
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
           echo "IPA staged"
           exit 0
+        env:
+          CI: 'true'
       - name: Certify the iPhone ARM64 IPA
         shell: bash
         run: |
