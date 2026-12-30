@@ -47,3 +47,7 @@ Certify the upload path directly. Added app icons, project license, archive and 
 ### Publication after 8c3898f
 
 The iPhone job in 52703425516 passed and uploaded the IPA. Publisher now uploads qualified paths into a draft, downloads and hashes assets before publication, and only fills absent names after comparing all existing bytes. .venv/bin/python tests/workflow.py passed draft creation, repeat publication, IPA repair and checksum conflict scenarios. [Collection push](https://github.com/illdynamics/penguru-squad/actions/runs/52703665367).
+
+### Mobile parity after ec08daa
+
+Added a synchronous native streaming API retaining the original pg_generate ABI. iPhone copies UTF-8 prefixes into ticket-scoped text nodes, supports confirmed model removal and saves non-listening preferences. No transcript is persisted. Rebuilt iOS and host libraries. tests/native_stream.py with verified Apache-2.0 SmolLM2 Q4_K_M ran 24 full stream, cancellation and bad-file rejection cycles plus final recovery in 13.478 s. tests/check.sh and tests/portable_browser.py passed. Physical WebKit behavior remains untested.

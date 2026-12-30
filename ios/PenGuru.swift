@@ -16,7 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "generate")
-        for name in ["microphone", "shareText", "cancel", "importModel", "downloadModel"] {
+        for name in ["microphone", "shareText", "cancel", "importModel", "downloadModel", "removeModel", "preferences"] {
             config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: name)
         }
         let browser = WKWebView(frame: .zero, configuration: config)
@@ -47,6 +47,26 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
             else { replyHandler(nil, "Invalid microphone command") }
             return
         }
+        if message.name == "preferences" {
+            let defaults = UserDefaults.standard
+            if let values = message.body as? [String:String] {
+                let allowed = ["mode","engine","slot","rate","pitch","talk"]
+                defaults.set(values.filter { allowed.contains($0.key) && $0.value.count <= 32 }, forKey:"settings")
+            }
+            replyHandler(defaults.dictionary(forKey:"settings") ?? [:], nil)
+            return
+        }
+        if message.name == "removeModel", let key = message.body as? String,
+           let owner = window?.rootViewController, owner.presentedViewController == nil {
+            let alert = UIAlertController(title:"Remove installed model?", message:key, preferredStyle:.alert)
+            alert.addAction(UIAlertAction(title:"Cancel",style:.cancel) { _ in replyHandler(false,nil) })
+            alert.addAction(UIAlertAction(title:"Remove",style:.destructive) { _ in
+                do { try self.models.remove(key); replyHandler(true,nil) }
+                catch { replyHandler(nil,error.localizedDescription) }
+            })
+            owner.present(alert, animated:true)
+            return
+        }
         if message.name == "downloadModel", let fields = message.body as? [String:Any],
            let slot = fields["slot"] as? String, let revision = fields["revision"] as? String,
            let accepted = fields["accepted"] as? NSNumber, CFGetTypeID(accepted) == CFBooleanGetTypeID(), accepted.boolValue {
@@ -70,11 +90,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHand
         guard message.name == "generate",
               let fields = message.body as? [String:String],
               let text = fields["text"], !text.isEmpty, text.count <= 8000,
-              let bird = fields["bird"], ["ChatBird","CodeBird"].contains(bird), !running else {
+              let bird = fields["bird"], ["ChatBird","CodeBird"].contains(bird), !running, !models.busy, let ticket = fields["ticket"] else {
             replyHandler(nil, "Busy or invalid message"); return
         }
         if let engine = fields["engine"], engine == "small" || engine == "pair" {
-            models.generate(engine == "small" ? "small" : bird, text, replyHandler)
+            models.generate(engine == "small" ? "small" : bird, text, update: { [weak browser = message.webView] partial in
+                browser?.callAsyncJavaScript("window.showPartial(ticket, text)",
+                    arguments:["ticket":ticket, "text":partial], in:nil, in:.page, completionHandler:nil)
+            }, replyHandler)
             return
         }
         #if canImport(FoundationModels)

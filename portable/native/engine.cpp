@@ -11,7 +11,12 @@ static std::mutex slot;
 static std::once_flag backend;
 extern "C" void pg_cancel(void) { cancelled.store(true); }
 
-extern "C" int pg_generate(const char *path, const char *prompt, int chatml, char *out, int capacity) try {
+extern "C" int pg_generate(const char *path, const char *prompt, int chatml, char *out, int capacity) {
+    return pg_stream(path, prompt, chatml, out, capacity, nullptr, nullptr);
+}
+
+extern "C" int pg_stream(const char *path, const char *prompt, int chatml, char *out,
+                         int capacity, pg_progress progress, void *opaque) try {
     if (!path || !prompt || !*prompt || !out || capacity < 2) return -1;
     std::unique_lock<std::mutex> lock(slot, std::try_to_lock);
     if (!lock.owns_lock()) return -2;
@@ -57,6 +62,7 @@ extern "C" int pg_generate(const char *path, const char *prompt, int chatml, cha
         int n = llama_token_to_piece(vocab,token,out+used,capacity-used-1,0,false);
         if (n < 0 || n >= capacity-used) return -8;
         used += n;
+        if (progress && n) progress(out, used, opaque);
         if (llama_decode(ctx.get(), llama_batch_get_one(&token,1))) return -7;
     }
     out[used] = 0;

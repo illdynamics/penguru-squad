@@ -85,3 +85,34 @@ async function transfer(keys){
     for(const id of ['download','bulk','import','listen','send'])el(id).disabled=false;
   }
 }
+
+if (apple) {
+  const handlers = window.webkit.messageHandlers;
+  const remove = el('removeModel');
+  remove.hidden = !handlers.removeModel;
+  remove.onclick = async () => {
+    if (importing || batch || pending) return;
+    const slot = el('slot').value;
+    importing = true;
+    try {
+      if (await handlers.removeModel.postMessage(slot)) downloadStatus.textContent = slot+' removed.';
+    } catch (e) { downloadStatus.textContent = String(e); }
+    finally { importing = false; }
+  };
+  // Persist preferences only. Listening and hands-free consent reset on launch.
+  const prefs = handlers.preferences;
+  const keys = ['mode','engine','slot','rate','pitch','talk'];
+  if (prefs) prefs.postMessage('load').then(values => {
+    for (const key of keys) {
+      const field = el(key);
+      if (key === 'talk') field.checked = values[key] === 'true';
+      else if (values[key] && (!field.options || Array.from(field.options).some(o=>o.value===values[key])))
+        field.value = values[key];
+      field.addEventListener('change', () => {
+        const settings = Object.fromEntries(keys.map(k=>[k,k==='talk'?String(el(k).checked):el(k).value]));
+        prefs.postMessage(settings).catch(()=>{downloadStatus.textContent='Cannot save settings.';});
+      });
+    }
+    info();
+  }).catch(()=>{downloadStatus.textContent='Cannot load settings.';});
+}

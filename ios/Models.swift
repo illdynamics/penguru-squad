@@ -47,6 +47,7 @@ private func weights(_ key: String, from source: URL? = nil) throws -> URL {
     }
     guard total == size, sum.finalize().map({String(format:"%02x",$0)}).joined() == digest
     else { throw ModelError("Model verification failed") }
+    try Task.checkCancellation()
     if source != nil {
         if fm.fileExists(atPath:target.path) { _ = try fm.replaceItemAt(target,withItemAt:staged) }
         else { try fm.moveItem(at:staged,to:target) }
@@ -54,9 +55,23 @@ private func weights(_ key: String, from source: URL? = nil) throws -> URL {
     return target
 }
 
+// The C callback runs synchronously on the generation task. Copy complete
+// UTF-8 prefixes before the engine reuses its output buffer.
+private final class StreamSink: @unchecked Sendable {
+    let update: @MainActor @Sendable (String) -> Void
+    init(_ update: @escaping @MainActor @Sendable (String) -> Void) { self.update = update }
+}
+
 @MainActor
 final class LocalModels: NSObject, UIDocumentPickerDelegate {
     private var completion: ((Any?,String?) -> Void)?
+    var busy: Bool { completion != nil }
+    func remove(_ key: String) throws {
+        guard !busy, let (_, digest) = catalog[key] else { throw ModelError("Busy or unknown model") }
+        let folder = try FileManager.default.url(for:.applicationSupportDirectory, in:.userDomainMask,
+                                                appropriateFor:nil, create:false)
+        try FileManager.default.removeItem(at:folder.appendingPathComponent("Models/"+digest+".gguf"))
+    }
     private var slot = ""
     private var work: Task<String,Error>?
     func pick(_ key: String, _ owner: UIViewController, _ reply: @escaping (Any?,String?) -> Void) {
@@ -120,7 +135,8 @@ final class LocalModels: NSObject, UIDocumentPickerDelegate {
             catch { self.completion?(nil,error.localizedDescription) }
         }
     }
-    func generate(_ key:String, _ prompt:String, _ reply:@escaping (Any?,String?) -> Void) {
+    func generate(_ key:String, _ prompt:String,
+                  update: @escaping @MainActor @Sendable (String) -> Void, _ reply:@escaping (Any?,String?) -> Void) {
         guard completion == nil, let (size,_) = catalog[key], !prompt.utf8.contains(0)
         else { reply(nil,"Busy or invalid request"); return }
         completion = reply
@@ -130,7 +146,16 @@ final class LocalModels: NSObject, UIDocumentPickerDelegate {
             guard os_proc_available_memory() > Int(size) + 384*1024*1024
             else { throw ModelError("Insufficient memory. Try SmolLM2.") }
             var buffer = [CChar](repeating:0,count:65536)
-            let count = pg_generate(path,prompt,key == "ChatBird" ? 1 : 0,&buffer,65536)
+            let sink = StreamSink(update)
+            let count = withExtendedLifetime(sink) {
+                pg_stream(path,prompt,key == "ChatBird" ? 1 : 0,&buffer,65536, { bytes, length, context in
+                    guard let bytes, let context,
+                          let text = String(data:Data(bytes:bytes, count:Int(length)), encoding:.utf8)
+                    else { return }
+                    let callback = Unmanaged<StreamSink>.fromOpaque(context).takeUnretainedValue().update
+                    Task { @MainActor in callback(text) }
+                }, Unmanaged.passUnretained(sink).toOpaque())
+            }
             try Task.checkCancellation()
             guard count > 0 else { throw ModelError(count == -5 ? "Shorten the prompt" : "Generation failed") }
             return String(decoding:buffer.prefix(Int(count)).map { UInt8(bitPattern:$0) },as:UTF8.self)
