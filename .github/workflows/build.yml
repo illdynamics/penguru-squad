@@ -303,7 +303,9 @@ jobs:
           version="$(tr -d '[:space:]' < VERSION)"
           ipa="dist/penguru-squad-v${version}-iphone-arm64-unsigned.ipa"
           test -s "$ipa"
-          python3 -u tools/ipa.py "$ipa" "$version"
+          echo "IPA built: $(stat -f%z "$ipa") bytes; verifying"
+          python3 -u tools/ipa.py "$ipa" "$version" || { echo "IPA certification failed"; exit 1; }
+          echo "IPA certification complete"
           cp "$ipa" dist/iphone-arm64-unsigned.ipa
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
