@@ -58,8 +58,9 @@ assert iphone['runs-on'] == 'macos-26'
 assert any(step.get('with', {}).get('name') == 'release-iphone-arm64-ipa' and
            step['with'].get('if-no-files-found') == 'error' for step in iphone['steps'])
 iphone_build = next(s['run'] for s in iphone['steps'] if 'ios/build.sh' in s.get('run', ''))
-assert 'tools/ipa.py' in iphone_build
+iphone_cert = next(s['run'] for s in iphone['steps'] if 'tools/ipa.py' in s.get('run', ''))
 assert 'iphone-arm64-unsigned.ipa' in iphone_build
+assert 'iphone-arm64-unsigned.ipa' in iphone_cert
 # Mac DMG must not carry the iPhone build any more.
 assert not any('ios/build.sh' in s.get('run', '') for s in jobs['mac']['steps'])
 
