@@ -18,9 +18,15 @@ This release is a developer prerelease with eight platform distributions and one
 
 `SHA256SUMS` and `BUILD.txt` complete the eleven custom release assets. Verify with `sha256sum -c SHA256SUMS` and compare `BUILD.txt` with the tag commit.
 
-## Why the iPhone IPA was missing in 0.2.6
+## iPhone recovery
 
-The iOS builder already produced a genuine `iphoneos` ARM64 app (`ios/build.sh` emitted `dist/penguru-squad-${version}-iphone-arm64-unsigned.ipa`), but the workflow staged a non-versioned `dist/iphone-arm64-unsigned.ipa`, so the upload step failed with "No such file or directory" and no IPA artifact reached the release. 0.2.7 removes that mismatch: the iPhone build is an independent `iPhone ARM64 IPA` job, its output is certified by `tools/ipa.py`, and the manifest normalizes it into the exact release filename.
+No v0.2.6 release was published. [The failing job](https://github.com/illdynamics/penguru-squad/actions/runs/52663679856) built and staged a device IPA. Certification then requested a filename containing an extra v. A subsequent run failed to acquire an Apple runner. Certification now reads the exact file uploaded by the iPhone job.
+
+## Installation and rollback
+
+Verify SHA256SUMS and the source commit first. Keep a copy of the previous package and export conversations before upgrading. Mount the matching Mac image and drag PenGuru.app into Applications. Replace the Windows executable with the verified download. Use apt install or dnf install with the local package path on Linux. For rollback, reinstall the previous compatible build and restore your backup. Android debug certificates can change between builds. If Android refuses an update, back up data before uninstalling because removal deletes app data.
+
+For iPhone, use an authorized Apple development team and matching App ID, certificate, registered device and provisioning profile. Sign the app with that team using Xcode, verify the signature and profile, then install the signed build through Xcode on the paired device. The public IPA is unsigned. Use SmolLM2 first on older phones. The iOS 16 deployment target establishes compilation compatibility only.
 
 ## Platform notes
 
@@ -31,4 +37,4 @@ The iOS builder already produced a genuine `iphoneos` ARM64 app (`ios/build.sh` 
 - **macOS:** separate Intel and Apple Silicon `.app` bundles inside genuine UDZO DMGs. Each staging directory contains `PenGuru.app`, an `Applications` shortcut and the llama.cpp license; both DMGs are verified, mounted read-only, architecture-checked, signature-checked and self-checked.
 - **iPhone:** genuine `iphoneos` ARM64 app in a structurally validated IPA, targeting iOS 16 (iPhone X and newer). Foundation Models are availability-gated; the native GGUF engine is the offline fallback. The IPA is unsigned and needs Apple signing and provisioning (a developer certificate and provisioning profile) before installation; it is not directly installable as published. No physical-device install or inference has been certified here.
 
-Signing limitations are intentional and explicit: Android and Windows developer builds are not production-signed; macOS DMGs are ad hoc signed; the iPhone IPA is unsigned. No physical-device battery, thermal, microphone or long-running qualification is claimed.
+Signing limitations are intentional and explicit: Android and Windows developer builds are not production-signed; macOS apps are ad hoc signed; the iPhone IPA is unsigned. No physical-device battery, thermal, microphone or long-running qualification is claimed.

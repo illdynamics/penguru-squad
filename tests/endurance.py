@@ -42,13 +42,22 @@ with tempfile.TemporaryDirectory() as state:
         assert controller._generation_lock.acquire(timeout=3)
         controller._generation_lock.release()
     idle()
+    try:
+        import psutil
+        process = psutil.Process()
+    except ImportError:
+        process = None
     def descriptors():
+        if process and hasattr(process, 'num_fds'):
+            return process.num_fds()
         return len(os.listdir('/proc/self/fd')) if os.path.isdir('/proc/self/fd') else None
     def snapshot():
-        return dict(fds=descriptors(), threads=threading.active_count(),
+        return dict(fds=descriptors(), children=len(process.children()) if process else None, threads=threading.active_count(),
                     peak_rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                     storage=sum(p.stat().st_size for p in Path(state).rglob('*') if p.is_file()),
                     pending=controller.queue.pending_count())
+    # HTTPServer resolves its host. Darwin retains one resolver socket per process.
+    socket.getfqdn('127.0.0.1')
     baseline = snapshot()
     before = descriptors()
     with server(root / 'dist/portable.html') as local:

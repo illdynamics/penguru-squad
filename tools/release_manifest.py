@@ -138,6 +138,9 @@ def verify_ipa(path: Path, version: str) -> None:
     if required_prefix + 'Info.plist' not in names:
         raise SystemExit('IPA missing Payload/PenGuru.app/Info.plist')
     with zipfile.ZipFile(path) as archive:
+        for name in ('LICENSE','llama-LICENSE','models.json','portable.html','Icon60@2x.png','Icon60@3x.png'):
+            assert archive.getinfo(required_prefix + name).file_size > 0, name
+        assert (archive.getinfo(executable).external_attr >> 16) & 0o111
         binary = archive.read(executable)
         plist_bytes = archive.read(required_prefix + 'Info.plist')
     # Mach-O magic: 0xfeedfacf (64-bit little endian) and cputype ARM64.
@@ -146,11 +149,28 @@ def verify_ipa(path: Path, version: str) -> None:
     cputype = struct.unpack('<I', binary[4:8])[0]
     if cputype != 0x0100000c:
         raise SystemExit(f'IPA executable is not ARM64 (cputype={cputype:#x})')
+    filetype, commands, length = struct.unpack_from('<III', binary, 12)
+    if filetype != 2 or length > len(binary)-32:
+        raise SystemExit('invalid Mach-O executable header')
+    offset = 32
+    platforms = []
+    for _ in range(commands):
+        cmd, size = struct.unpack_from('<II', binary, offset)
+        if size < 8 or offset + size > 32 + length:
+            raise SystemExit('invalid Mach-O command size')
+        if cmd == 0x32:  # LC_BUILD_VERSION
+            platforms.append(struct.unpack_from('<II', binary, offset+8))
+        if cmd == 0x1d:
+            raise SystemExit('signature in unsigned IPA')
+        offset += size
+    if offset != 32 + length or platforms != [(2, 16 << 16)]:
+        raise SystemExit('expected iOS device platform with minimum OS 16.0')
     try:
         import plistlib
         info = plistlib.loads(plist_bytes)
     except Exception as exc:  # pragma: no cover - garbled plist is a hard fail
         raise SystemExit(f'IPA Info.plist unreadable: {exc}')
+    assert info.get('CFBundleExecutable') == 'PenGuru'
     assert info.get('CFBundleIdentifier') == 'org.nuxel.penguru', 'IPA bundle id mismatch'
     assert info.get('CFBundleShortVersionString') == version, 'IPA CFBundleShortVersionString mismatch'
     assert info.get('CFBundleVersion') == version, 'IPA CFBundleVersion mismatch'
@@ -345,12 +365,16 @@ def verify_payload(payload: dict, path: Path, version: str) -> None:
 
 def verify(directory: Path, manifest_path: Path, version: str, source_sha: str,
            require_custom_files: int) -> None:
+    if not __debug__:
+        raise SystemExit('release validation requires assertions enabled')
     manifest = load_manifest(manifest_path)
     expected = sorted(resolved(p, version) for p in manifest['payloads'])
     expected += ['SHA256SUMS', 'BUILD.txt']
     if len(expected) != require_custom_files:
         raise SystemExit(f'manifest/companion count {len(expected)} != required {require_custom_files}')
-    actual = sorted(p.name for p in directory.iterdir() if p.is_file())
+    if any(p.is_symlink() or not p.is_file() for p in directory.iterdir()):
+        raise SystemExit('unexpected release entry')
+    actual = sorted(p.name for p in directory.iterdir())
     if actual != sorted(expected):
         missing = sorted(set(expected) - set(actual))
         extra = sorted(set(actual) - set(expected))
@@ -373,7 +397,7 @@ def verify(directory: Path, manifest_path: Path, version: str, source_sha: str,
             raise SystemExit(f'checksum mismatch for {name}')
         verify_payload(payload, directory / name, version)
     build = (directory / 'BUILD.txt').read_text()
-    for needle in (f'version={version}', f'commit={source_sha}'):
+    for needle in (f'version={version}', f'commit={source_sha}', 'manifest_sha256=' + sha256(manifest_path)):
         if needle not in build.splitlines():
             raise SystemExit(f'BUILD.txt missing {needle}')
     with zipfile.ZipFile(directory / f'penguru-squad-v{version}-source.zip') as archive:

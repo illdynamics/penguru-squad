@@ -4,14 +4,15 @@
 - Promoted the iPhone ARM64 IPA to an independent **iPhone ARM64 IPA** CI job that certifies the IPA with `lipo`, `vtool`, `plutil`, `otool`, `nm` and `codesign` before upload.
 - Added a single authoritative release manifest (`tools/release-manifest.json`) with end-to-end artifact normalization, format/metadata verification, checksum generation and safe idempotent publication recovery.
 - Added genuine DMG staging for both Intel and Apple Silicon (Applications shortcut, license, UDZO, verify, read-only mount check, architecture, signature and self-check).
-- Fixed the v0.2.6 failure that dropped the iPhone IPA: the iOS builder writes `penguru-squad-${version}-iphone-arm64-unsigned.ipa`, while the workflow copied a non-versioned filename, so the IPA was never uploaded.
+- Certified the staged IPA directly, fixed doubled Mac artifact prefixes and preserved separate CI input and release output directories.
+- Added native iPhone GGUF streaming, confirmed model removal, icons and persistent non-listening preferences.
 - Synchronized version metadata to 0.2.7 (Android versionCode 10207).
 
-# 0.2.6
+# 0.2.6 (unpublished)
 
 - Split Linux x86_64 packaging into independent DEB and RPM jobs and artifacts.
 - Renamed the Nuxel ARM64 RPM and promoted the iPhone ARM64 IPA to a first-class release target.
-- Published Windows as a standalone EXE and macOS as native DMGs.
+- Packaged Windows as a standalone EXE and macOS as native DMGs.
 - Added exact eleven-asset integrity and post-publication verification gates.
 - Synchronized version metadata to 0.2.6.
 

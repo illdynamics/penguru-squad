@@ -12,3 +12,7 @@ Tests cover revision-specific boolean consent, interrupted transfers, cancellati
 ## Limits
 
 Only a passing CI run establishes per-platform results. Hardware validation of battery drain, acoustic behavior, memory pressure with 4B models, iOS provisioning and physical-device installation/inference still requires representative devices, including an iPhone X for the iOS 16 path. These developer builds are not certified production packages.
+
+## Local evidence
+
+On Apple Silicon, Xcode 26.2 produced an iOS 16 device executable that passed native unsigned IPA inspection. The host CPU runtime passed 24 real SmolLM2 streaming, cancellation and invalid-file cycles plus final recovery. The controller completed 5,000 synthetic requests with 200 injected exceptions and 200 cancellations. See the [execution ledger](EXECUTION-v0.2.7.md) for measurements and release evidence.

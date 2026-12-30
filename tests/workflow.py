@@ -184,6 +184,9 @@ def plain_zip(members: dict[str, bytes]) -> bytes:
     with zipfile.ZipFile(buf, 'w') as archive:
         archive.comment = b'deadbeef'
         for name, data in members.items():
+            if name.endswith('/PenGuru'):
+                name = zipfile.ZipInfo(name)
+                name.external_attr = 0o100755 << 16
             archive.writestr(name, data)
     buf.seek(0)
     return buf.read()
@@ -191,7 +194,8 @@ def plain_zip(members: dict[str, bytes]) -> bytes:
 
 def macho_bytes() -> bytes:
     # 64-bit little-endian Mach-O with ARM64 cputype.
-    return b'\xcf\xfa\xed\xfe' + struct.pack('<I', 0x0100000c) + b'\x00' * 64
+    return struct.pack('<14I', 0xfeedfacf, 0x0100000c, 0, 2, 1, 24, 0, 0,
+                       0x32, 24, 2, 16 << 16, 26 << 16, 0)
 
 
 def apk_bytes(version: str) -> bytes:
@@ -212,7 +216,7 @@ def ipa_bytes(version: str) -> bytes:
                 LSRequiresIPhoneOS=True, MinimumOSVersion='16.0',
                 NSMicrophoneUsageDescription='m', NSSpeechRecognitionUsageDescription='s')
     members = {f'Payload/PenGuru.app/{name}': b'resource'
-               for name in ('portable.html', 'models.json', 'llama-LICENSE')}
+               for name in ('portable.html', 'models.json', 'llama-LICENSE', 'LICENSE', 'Icon60@2x.png', 'Icon60@3x.png')}
     members['Payload/PenGuru.app/Info.plist'] = plistlib.dumps(info)
     members['Payload/PenGuru.app/PenGuru'] = macho_bytes()
     return plain_zip(members)

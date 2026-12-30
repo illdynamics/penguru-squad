@@ -12,3 +12,5 @@ Nuxel Python >=3.11 systemd cryptography numpy onnxruntime tokenizers
 Nuxel optional background audio alsa-utils and user systemd
 iOS Swift SDK WebKit Speech AVFoundation optional Foundation Models
 External model weights and Piper voices excluded. Transitive and runner OS packages are not enumerated.
+Qualification only: SmolLM2-135M-Instruct Q4_K_M Apache-2.0, bartowski revision 09816acd5d99df7be770d85ea30822623dab342c, SHA256 2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d
+Release verification uses system zstd, dpkg-deb, rpm and GitHub CLI. Local Darwin resource measurements use psutil 7.2.2.

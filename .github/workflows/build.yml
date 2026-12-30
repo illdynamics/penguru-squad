@@ -236,6 +236,17 @@ jobs:
           LD_LIBRARY_PATH="$PWD/dist/llama" timeout 10 dist/llama/penguru-llama-worker < /dev/null > worker.log || exit_code=$?
           test "$exit_code" = 2
           grep -F '"invalid_job"' worker.log
+      - name: Exercise the native worker with hash-verified SmolLM2
+        run: |
+          set -euo pipefail
+          sudo install -d -o "$(id -u)" -g "$(id -g)" -m 700 /var/lib/nuxel-penguru
+          export NUXEL_LLAMA_LIB="$PWD/dist/llama/libllama.so"
+          export NUXEL_LLAMA_WORKER="$PWD/dist/llama/penguru-llama-worker"
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          url=$(python3 -c "from portable.models import SOURCES; print('https://huggingface.co/' + SOURCES['small'])")
+          curl --retry 2 -fsSL --proto '=https' "$url" -o "$fixture/small.gguf"
+          python3 tests/gguf.py "$fixture" 30
       - run: bash packaging/linux.sh nuxel
       - run: |
           set -euo pipefail

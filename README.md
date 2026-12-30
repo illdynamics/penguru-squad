@@ -14,15 +14,18 @@ PenGuru routes local requests between ChatBird and CodeBird. This export include
 
 | Target | Output | Inference |
 | --- | --- | --- |
-| Android API 26+ | `penguru-squad-v0.2.7-android-arm64.apk` (arm64 build; debug-signed) | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
-| Nuxel on Fedora ARM64 | `penguru-squad-v0.2.7-nuxel-arm64.rpm` (aarch64) | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
-| Debian / Ubuntu x86_64 | `penguru-squad-v0.2.7-linux-x86_64.deb` (amd64) | Local rules, verified GGUF or external llama-server |
-| Fedora x86_64 | `penguru-squad-v0.2.7-linux-x86_64.rpm` (x86_64) | Local rules, verified GGUF or external llama-server |
-| Windows x86_64 | Standalone EXE | Local rules, verified GGUF or external llama-server |
-| macOS Intel and Apple Silicon | Separate DMGs | Local rules, verified GGUF or external llama-server |
-| iPhone ARM64 | `penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa` | Local rules, verified GGUF on iOS 16+, or Apple’s on-device model on supported systems |
+| Android API 26+ | [penguru-squad-v0.2.7-android-arm64.apk](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-android-arm64.apk) (arm64 build; debug-signed) | Rules and native speech on both ABIs, optional verified GGUF on ARM64, optional Nuxel bridge |
+| Nuxel on Fedora ARM64 | [penguru-squad-v0.2.7-nuxel-arm64.rpm](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-nuxel-arm64.rpm) (aarch64) | Signed GGUF packages with llama.cpp, MiniLM router, Whisper and optional Piper |
+| Debian / Ubuntu x86_64 | [penguru-squad-v0.2.7-linux-x86_64.deb](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-linux-x86_64.deb) (amd64) | Local rules, verified GGUF or external llama-server |
+| Fedora x86_64 | [penguru-squad-v0.2.7-linux-x86_64.rpm](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-linux-x86_64.rpm) (x86_64) | Local rules, verified GGUF or external llama-server |
+| Windows x86_64 | [penguru-squad-v0.2.7-windows-x86_64.exe](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-windows-x86_64.exe) (AMD64) | Local rules, verified GGUF or external llama-server |
+| macOS Intel x86_64 | [penguru-squad-v0.2.7-mac-intel.dmg](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-mac-intel.dmg) | Local rules, verified GGUF or external llama-server |
+| macOS Apple Silicon arm64 | [penguru-squad-v0.2.7-mac-silicon.dmg](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-mac-silicon.dmg) | Local rules, verified GGUF or external llama-server |
+| iPhone ARM64 IPA | [penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa) | Local rules, verified GGUF on iOS 16+, or Apple’s on-device model on supported systems |
 
-Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [current audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.7.txt).
+[Source ZIP](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-source.zip) · [SHA256SUMS](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/SHA256SUMS) · [Build record](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/BUILD.txt)
+
+Model weights, account credentials and signing keys are excluded. The build jobs create developer packages. See the [historical audit](docs/AUDIT.md) and [dependency inventory](docs/DEPENDENCIES-v0.2.7.txt).
 
 ## Build and release
 
@@ -93,6 +96,8 @@ llama-server -m /path/to/chatbird.gguf --host 127.0.0.1 --port 8081
 # In another terminal
 llama-server -m /path/to/codebird.gguf --host 127.0.0.1 --port 8082
 ```
+
+The iPhone model library supports confirmed removal and verified replacement. GGUF responses stream into the current conversation. Assistant, engine, model selection and playback preferences survive restart. Export conversations before closing the app. Listening requires fresh consent on launch.
 
 The iPhone client bundles the portable UI inside WKWebView. On a Mac with Xcode and the iPhone SDK, run `bash ios/build.sh`; `tools/ipa.py` then certifies the IPA with `lipo`, `vtool`, `plutil`, `otool` and `codesign`. The IPA targets iOS 16+ (iPhone X and newer) and is an unsigned developer build: it requires Apple signing and provisioning before it can be installed on a device. It is not directly installable as published. Apple system-model responses require the Foundation Models framework, a compatible Apple Intelligence device and an available system model. Both bird roles use the same Apple model. Built-in rules work independently. Desktop and iPhone support typed routing, foreground voice on compatible systems, local read-aloud and text export. They do not include the full Android microphone service, model manager or Nuxel system actions.
 
