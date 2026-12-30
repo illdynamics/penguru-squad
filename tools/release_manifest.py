@@ -66,25 +66,25 @@ def collect(packages: Path, manifest_path: Path, version: str, source_sha: str,
             workflow_run: str, dependencies: Path, out: Path) -> None:
     manifest = load_manifest(manifest_path)
     out.mkdir(parents=True, exist_ok=True)
-    # Remove any stale staged files so re-runs cannot mix versions.
-    for old in list(out.iterdir()):
-        if old.is_file():
-            old.unlink()
-    payload_hashes = {}
+    if packages.resolve() == out.resolve() or any(out.iterdir()):
+        raise SystemExit('collection needs a separate empty destination')
+    sources = {}
     for payload in manifest['payloads']:
-        short = SHORT_NAMES[payload['artifact']]
-        source = packages / short
-        if not source.is_file():
-            raise SystemExit(f'missing CI artifact for {payload["platform"]}: {source}')
-        target = out / resolved(payload, version)
-        if target.exists():
-            raise SystemExit(f'duplicate payload destination: {target.name}')
-        shutil.move(str(source), str(target))
-        payload_hashes[target.name] = sha256(target)
-    # Any unexpected extra upload is a hard failure: no silent payload surface.
-    leftovers = sorted(p.name for p in packages.iterdir() if p.is_file())
-    if leftovers:
-        raise SystemExit(f'unexpected files in artifact directory: {leftovers}')
+        artifact = payload['artifact']
+        source = packages / artifact / SHORT_NAMES[artifact]
+        if not source.is_file() or source.is_symlink():
+            raise SystemExit(f'missing CI artifact for {artifact}: {source}')
+        sources[source] = out / resolved(payload, version)
+    expected = set(sources) | {f.parent for f in sources}
+    if set(packages.rglob('*')) != expected or any(f.is_symlink() for f in expected):
+        raise SystemExit('unexpected CI artifact or duplicate payload')
+    payload_hashes = {}
+    for source, target in sources.items():
+        digest = sha256(source)
+        if digest in payload_hashes.values() or target.exists():
+            raise SystemExit(f'duplicate payload: {target.name}')
+        shutil.copyfile(source, target)
+        payload_hashes[target.name] = digest
     lines = [f'{payload_hashes[name]}  {name}' for name in sorted(payload_hashes)]
     (out / 'SHA256SUMS').write_text('\n'.join(lines) + '\n')
     provenance = [
@@ -94,6 +94,8 @@ def collect(packages: Path, manifest_path: Path, version: str, source_sha: str,
         'signing_status=unsigned-developer-build',
         'manifest=tools/release-manifest.json',
     ]
+    provenance.append('manifest_sha256=' + sha256(manifest_path))
+    provenance.extend(f"{p['platform']}={p['architecture']} {p['metadata']}" for p in manifest['payloads'])
     if dependencies.is_file():
         provenance.extend(line.strip() for line in dependencies.read_text().splitlines() if line.strip())
     (out / 'BUILD.txt').write_text('\n'.join(provenance) + '\n')
@@ -106,6 +108,8 @@ def verify_zip_safe(path: Path) -> list[str]:
             name = info.filename
             if name.startswith('/') or '..' in Path(name).parts or '\\' in name:
                 raise SystemExit(f'unsafe archive path in {path.name}: {name!r}')
+            if name in names or (info.external_attr >> 16) & 0o170000 == 0o120000:
+                raise SystemExit(f'duplicate or linked member: {name}')
             names.append(name)
         bad = archive.testzip()
         if bad is not None:
@@ -114,13 +118,9 @@ def verify_zip_safe(path: Path) -> list[str]:
 
 
 def verify_apk_manifest(path: Path) -> None:
-    import xml.etree.ElementTree as ET
+    # aapt2 checks binary XML, app ID and exact version in the Android job.
     with zipfile.ZipFile(path) as archive:
-        root = ET.fromstring(archive.read('AndroidManifest.xml'))
-        ns = '{http://schemas.android.com/apk/res/android}'
-        assert root.get(ns + 'package') == 'org.nuxel.penguru', 'unexpected APK package'
-        assert root.get(ns + 'versionName'), 'APK versionName missing'
-        assert root.get(ns + 'versionCode'), 'APK versionCode missing'
+        assert archive.read('AndroidManifest.xml'), 'missing Android manifest'
         names = set(archive.namelist())
         assert 'classes.dex' in names, 'APK has no classes.dex'
         assert any(n.startswith('lib/arm64-v8a/') for n in names), 'APK has no ARM64 libraries'
@@ -188,6 +188,8 @@ def _deb_control(path: Path) -> dict[str, str]:
         raise SystemExit('DEB missing control.tar member')
     import io
     import tarfile
+    if control_tar.startswith(bytes.fromhex('28b52ffd')):
+        control_tar = subprocess.check_output(['zstd', '-dc'], input=control_tar)
     with tarfile.open(fileobj=io.BytesIO(control_tar), mode='r:*') as tar:
         control = tar.extractfile('./control') or tar.extractfile('control')
         if control is None:
@@ -303,7 +305,7 @@ def verify_dmg(path: Path) -> None:
     data = path.read_bytes()
     if len(data) < 2048:
         raise SystemExit('DMG truncated')
-    if b'koly' not in data[-1024:] and data[1024:1026] != b'H+':
+    if data[-512:-508] != b'koly':
         raise SystemExit('DMG is neither a UDZO image nor an HFS+ disk image')
 
 
@@ -317,8 +319,13 @@ def verify_payload(payload: dict, path: Path, version: str) -> None:
     if not path.is_file() or path.stat().st_size == 0:
         raise SystemExit(f'empty or missing payload: {path.name}')
     fmt = payload['format']
-    if fmt == 'zip':
+    if fmt == 'zip' and payload['platform'] == 'source':
+        verify_source(path)
+        with zipfile.ZipFile(path) as archive:
+            assert archive.read('penguru-squad/VERSION').decode().strip() == version
+    elif fmt == 'zip':
         verify_zip_safe(path)
+        verify_apk_manifest(path)
     elif fmt == 'ipa':
         verify_ipa(path, version)
     elif fmt == 'pe':
@@ -366,8 +373,11 @@ def verify(directory: Path, manifest_path: Path, version: str, source_sha: str,
         verify_payload(payload, directory / name, version)
     build = (directory / 'BUILD.txt').read_text()
     for needle in (f'version={version}', f'commit={source_sha}'):
-        if needle not in build:
+        if needle not in build.splitlines():
             raise SystemExit(f'BUILD.txt missing {needle}')
+    with zipfile.ZipFile(directory / f'penguru-squad-v{version}-source.zip') as archive:
+        if archive.comment != source_sha.encode():
+            raise SystemExit('source archive commit mismatch')
     # Post-verification mutation guard: checksum again after all inspection.
     for payload in manifest['payloads']:
         name = resolved(payload, version)

@@ -182,6 +182,7 @@ def plain_zip(members: dict[str, bytes]) -> bytes:
     import io
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as archive:
+        archive.comment = b'deadbeef'
         for name, data in members.items():
             archive.writestr(name, data)
     buf.seek(0)
@@ -242,12 +243,21 @@ with tempfile.TemporaryDirectory() as tmp:
         struct.pack('<H', 0x8664) + b'\x00' * 32)
     for suffix in ('mac-intel.dmg', 'mac-silicon.dmg'):
         dmg = bytearray(2048)
-        dmg[1024:1026] = b'H+'
+        dmg[-512:-508] = b'koly'
+        dmg[:len(suffix)] = suffix.encode()
         dmg[2046:2048] = b'k\x00'
         (packages / suffix).write_bytes(bytes(dmg))
     (packages / 'iphone-arm64-unsigned.ipa').write_bytes(ipa_bytes(VERSION))
     (packages / 'source.zip').write_bytes(source_bytes())
 
+    download = next(step['with'] for step in jobs['integrity']['steps'] if 'download-artifact' in step.get('uses',''))
+    assert download['merge-multiple'] is False
+    collect_step = next(step['run'] for step in jobs['integrity']['steps'] if 'release_manifest.py collect' in step.get('run',''))
+    assert '--packages incoming' in collect_step and '--out packages' in collect_step
+    assert download['path'] == 'incoming'
+    for artifact, short in rm.SHORT_NAMES.items():
+        (packages / artifact).mkdir()
+        (packages / short).rename(packages / artifact / short)
     rm.collect(packages, manifest_path, VERSION, 'deadbeef', 'https://example.invalid/run/1',
                root / f'docs/DEPENDENCIES-v{VERSION}.txt', root / 'out')
     out = root / 'out'
@@ -263,20 +273,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rm.verify(out, manifest_path, VERSION, 'deadbeef', 11)
 
     # A re-collect must fail if a required CI artifact is missing (no silent skip).
-    # Re-seed the short CI filenames so the second collect sees one missing.
-    for old in list(packages.iterdir()):
-        old.unlink()
-    (packages / 'android-arm64.apk').write_bytes(apk_bytes(VERSION))
-    (packages / 'linux-deb.deb').write_bytes(deb_bytes(VERSION))
-    (packages / 'linux-rpm.rpm').write_bytes(rpm_bytes(VERSION, 'x86_64'))
-    (packages / 'nuxel-arm64.rpm').write_bytes(rpm_bytes(VERSION, 'aarch64'))
-    (packages / 'windows-x86_64.exe').write_bytes(
-        b'MZ' + b'\x00' * 58 + struct.pack('<I', 0x40) + b'PE\x00\x00' +
-        struct.pack('<H', 0x8664) + b'\x00' * 32)
-    for suffix in ('mac-intel.dmg', 'mac-silicon.dmg'):
-        (packages / suffix).write_bytes(b'koly' + b'\x00' * 1000 + b'koly' + b'\x00' * 508)
-    (packages / 'source.zip').write_bytes(source_bytes())
-    # iphone-arm64-unsigned.ipa deliberately missing
+    (packages / 'release-iphone-arm64-ipa' / 'iphone-arm64-unsigned.ipa').unlink()
     try:
         rm.collect(packages, manifest_path, VERSION, 'deadbeef', 'run', root / 'VERSION',
                    root / 'out2')
