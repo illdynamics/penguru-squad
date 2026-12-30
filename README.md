@@ -7,7 +7,7 @@
 
 # PenGuru Squad 0.2.7
 
-**Developer build** · [Release notes](docs/RELEASE-v0.2.7.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.7.md) · [Execution ledger](docs/EXECUTION-v0.2.7.md)
+**[Published developer prerelease](https://github.com/illdynamics/penguru-squad/releases/tag/v0.2.7)** · [Release notes](docs/RELEASE-v0.2.7.md) · [Verification](docs/SOLIDNESS-CERTIFICATION-v0.2.7.md) · [Execution ledger](docs/EXECUTION-v0.2.7.md)
 
 Import the extracted project directory, including .github. Generated packages live under dist and are excluded from Git. Run the workflow on main before tagging. Keep the Pixel installation intact. An unsigned IPA requires provisioning and signing.
 PenGuru routes local requests between ChatBird and CodeBird. This export includes the recovered Pixel app, the native Nuxel integration, desktop launchers and an iPhone client. The clients differ in how they generate answers.
@@ -21,7 +21,7 @@ PenGuru routes local requests between ChatBird and CodeBird. This export include
 | Windows x86_64 | [penguru-squad-v0.2.7-windows-x86_64.exe](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-windows-x86_64.exe) (AMD64) | Local rules, verified GGUF or external llama-server |
 | macOS Intel x86_64 | [penguru-squad-v0.2.7-mac-intel.dmg](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-mac-intel.dmg) | Local rules, verified GGUF or external llama-server |
 | macOS Apple Silicon arm64 | [penguru-squad-v0.2.7-mac-silicon.dmg](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-mac-silicon.dmg) | Local rules, verified GGUF or external llama-server |
-| iPhone ARM64 IPA | [penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa) | Local rules, verified GGUF on iOS 16+, or Apple’s on-device model on supported systems |
+| iPhone ARM64 IPA | [penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-iphone-arm64-unsigned.ipa) | Local rules and verified GGUF on iOS 16+. The published build excludes Foundation Models. |
 
 [Source ZIP](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/penguru-squad-v0.2.7-source.zip) · [SHA256SUMS](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/SHA256SUMS) · [Build record](https://github.com/illdynamics/penguru-squad/releases/download/v0.2.7/BUILD.txt)
 
@@ -99,7 +99,7 @@ llama-server -m /path/to/codebird.gguf --host 127.0.0.1 --port 8082
 
 The iPhone model library supports confirmed removal and verified replacement. GGUF responses stream into the current conversation. Assistant, engine, model selection and playback preferences survive restart. Export conversations before closing the app. Listening requires fresh consent on launch.
 
-The iPhone client bundles the portable UI inside WKWebView. On a Mac with Xcode and the iPhone SDK, run `bash ios/build.sh`; `tools/ipa.py` then certifies the IPA with `lipo`, `vtool`, `plutil`, `otool` and `codesign`. The IPA targets iOS 16+ (iPhone X and newer) and is an unsigned developer build: it requires Apple signing and provisioning before it can be installed on a device. It is not directly installable as published. Apple system-model responses require the Foundation Models framework, a compatible Apple Intelligence device and an available system model. Both bird roles use the same Apple model. Built-in rules work independently. Desktop and iPhone support typed routing, foreground voice on compatible systems, local read-aloud and text export. They do not include the full Android microphone service, model manager or Nuxel system actions.
+The iPhone client bundles the portable UI inside WKWebView. On a Mac with Xcode and the iPhone SDK, run `bash ios/build.sh`; `tools/ipa.py` then certifies the IPA with `lipo`, `vtool`, `plutil`, `otool` and `codesign`. The IPA targets iOS 16+ (iPhone X and newer) and is an unsigned developer build: it requires Apple signing and provisioning before it can be installed on a device. It is not directly installable as published. The published IPA uses Xcode 16.4 and the iOS 18.5 SDK. Its Apple model option reports unavailable. To compile that optional path, rebuild from source with the iOS 26 SDK. Apple system-model responses require the Foundation Models framework, a compatible Apple Intelligence device and an available system model. Both bird roles use the same Apple model. Built-in rules work independently. Desktop and iPhone support typed routing, foreground voice on compatible systems, local read-aloud and text export. They do not include the full Android microphone service, model manager or Nuxel system actions.
 
 ## Source and licenses
 

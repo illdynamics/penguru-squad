@@ -1,5 +1,7 @@
 # PenGuru Squad 0.2.7 developer builds
 
+[Download the verified developer prerelease](https://github.com/illdynamics/penguru-squad/releases/tag/v0.2.7) or check the [published inventory and SHA-256 values](EXECUTION-v0.2.7.md#published-developer-prerelease).
+
 This release is a developer prerelease with eight platform distributions and one source archive. The authoritative version is `VERSION` (`0.2.7`); every payload filename and the release tag are derived from it, so future versions need no workflow edits.
 
 ## Download matrix
@@ -35,6 +37,6 @@ For iPhone, use an authorized Apple development team and matching App ID, certif
 - **Nuxel:** native aarch64 RPM with llama.cpp, Whisper, PenGuru service integration and explicit owner activation. It is not a generic desktop replacement.
 - **Windows:** standalone PyInstaller EXE with bundled native runtime and resources; unsigned developer distribution.
 - **macOS:** separate Intel and Apple Silicon `.app` bundles inside genuine UDZO DMGs. Each staging directory contains `PenGuru.app`, an `Applications` shortcut and the llama.cpp license; both DMGs are verified, mounted read-only, architecture-checked, signature-checked and self-checked.
-- **iPhone:** genuine `iphoneos` ARM64 app in a structurally validated IPA, targeting iOS 16 (iPhone X and newer). Foundation Models are availability-gated; the native GGUF engine is the offline fallback. The IPA is unsigned and needs Apple signing and provisioning (a developer certificate and provisioning profile) before installation; it is not directly installable as published. No physical-device install or inference has been certified here.
+- **iPhone:** genuine `iphoneos` ARM64 app in a structurally validated IPA, targeting iOS 16 (iPhone X and newer). The public IPA uses the iOS 18.5 SDK and includes native GGUF and rules. Foundation Models require rebuilding with an iOS 26 SDK and remain gated by device availability. The IPA is unsigned and needs Apple signing and provisioning (a developer certificate and provisioning profile) before installation; it is not directly installable as published. No physical-device install or inference has been certified here.
 
 Signing limitations are intentional and explicit: Android and Windows developer builds are not production-signed; macOS apps are ad hoc signed; the iPhone IPA is unsigned. No physical-device battery, thermal, microphone or long-running qualification is claimed.
