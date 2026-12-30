@@ -25,16 +25,23 @@ def run(*cmd: str, check: bool = True) -> str:
 
 
 def certify(ipa: Path, version: str) -> None:
-    assert ipa.is_file() and ipa.stat().st_size > 0, 'IPA missing or empty'
+    if not ipa.is_file() or ipa.stat().st_size == 0:
+        raise SystemExit('IPA missing or empty')
     with zipfile.ZipFile(ipa) as archive:
         names = archive.namelist()
-        assert all(not n.startswith('/') and '..' not in Path(n).parts for n in names), 'unsafe IPA path'
-        assert all('\\' not in n for n in names), 'backslash in IPA path'
-        assert archive.testzip() is None, 'IPA archive corrupt'
+        if any(n.startswith('/') or '..' in Path(n).parts for n in names):
+            raise SystemExit('unsafe IPA path')
+        if any('\\' in n for n in names):
+            raise SystemExit('backslash in IPA path')
+        if archive.testzip() is not None:
+            raise SystemExit('IPA archive corrupt')
     with zipfile.ZipFile(ipa) as archive:
+        if 'Payload/PenGuru.app/PenGuru' not in archive.namelist():
+            raise SystemExit('IPA missing Payload/PenGuru.app/PenGuru')
         info = archive.getinfo('Payload/PenGuru.app/PenGuru')
         mode = info.external_attr >> 16
-        assert mode & 0o111, f'IPA executable mode {oct(mode)} is not executable'
+        if not mode & 0o111:
+            raise SystemExit(f'IPA executable mode {oct(mode)} is not executable')
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         with zipfile.ZipFile(ipa) as archive:
@@ -43,6 +50,8 @@ def certify(ipa: Path, version: str) -> None:
             _inspect(root, version)
         except SystemExit as exc:
             raise SystemExit(f'IPA certification failed: {exc}') from None
+        except Exception as exc:  # pragma: no cover - unexpected parse failure
+            raise SystemExit(f'IPA certification error: {type(exc).__name__}: {exc}') from exc
 
 
 def _inspect(root: Path, version: str) -> None:
@@ -53,6 +62,7 @@ def _inspect(root: Path, version: str) -> None:
             assert (app / name).is_file() and (app / name).stat().st_size > 0, f'app missing {name}'
         binary = app / 'PenGuru'
 
+        print('ipa-check: plist', flush=True)
         info = plistlib.loads((app / 'Info.plist').read_bytes())
         checks = {
             'bundle identifier': info.get('CFBundleIdentifier') == 'org.nuxel.penguru',
@@ -71,6 +81,7 @@ def _inspect(root: Path, version: str) -> None:
             if not ok:
                 raise SystemExit(f'IPA Info.plist check failed: {label}')
 
+        print('ipa-check: macho', flush=True)
         # Native Mach-O inspection - reject simulator binaries and thin x86.
         file_output = run('file', str(binary))
         if 'Mach-O 64-bit executable arm64' not in file_output:
@@ -83,6 +94,7 @@ def _inspect(root: Path, version: str) -> None:
         run('lipo', str(binary), '-verify_arch', 'arm64')
 
         # Platform metadata must say iphoneos (device), not iphonesimulator.
+        print('ipa-check: vtool', flush=True)
         vtool = run('vtool', '-show-build', str(binary))
         if 'IOSSIMULATOR' in vtool:
             raise SystemExit('IPA contains a simulator build')
@@ -97,10 +109,12 @@ def _inspect(root: Path, version: str) -> None:
         # The app must carry the statically linked native inference engine.
         # Swift strips unreferenced symbols, so check the exported bindings and
         # link-time artefacts instead of a single symbol name.
+        print('ipa-check: symbols', flush=True)
         symbols = subprocess.run(['nm', '-g', str(binary)], capture_output=True, text=True)
         def has_symbol(text: str) -> bool:
             return bool(re.search(r'pg_generate|llama_model_load', text))
 
+        print('ipa-check: symbols', flush=True)
         symbols = subprocess.run(['nm', '-g', str(binary)], capture_output=True, text=True)
         found = symbols.returncode == 0 and has_symbol(symbols.stdout)
         if not found:
@@ -121,6 +135,7 @@ def _inspect(root: Path, version: str) -> None:
             raise SystemExit('not a linked iOS app')
 
         # Signature state is reported, never fabricated.
+        print('ipa-check: codesign', flush=True)
         sig = subprocess.run(['codesign', '-dv', str(app)], capture_output=True, text=True)
         signed = 'Signature=adhoc' in sig.stderr or 'Authority=' in sig.stderr
         # codesign -dv prints to stderr and exits 1 for an unsigned bundle on
